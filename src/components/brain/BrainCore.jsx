@@ -2,7 +2,7 @@
 /*
   The part of the brain section that lives in the World's scene: the brain
   itself, the ring of projects, the road of the jobs, the line that draws
-  him, and the things to reach him by.
+  him, the things to reach him by, and the steps of what he studied.
 */
 import { useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
@@ -12,6 +12,7 @@ import ContactThings from './ContactThings';
 import ProjectRing from './ProjectRing';
 import OneLine from './OneLine';
 import SkillTree from './SkillTree';
+import StudyThings from './StudyThings';
 import TimeRoad from './TimeRoad';
 
 const PROJECTS = BRAIN_GRAPH.children.find(c => c.ring).children;
@@ -32,6 +33,7 @@ const BrainCore = ({ progress }) => {
       <TimeRoad />
       <OneLine />
       <ContactThings />
+      <StudyThings />
     </group>
   );
 };

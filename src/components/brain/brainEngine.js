@@ -4,6 +4,7 @@ import { kin } from './links';
 import { createPath } from './path';
 import { createRing } from './ring';
 import { createContact } from './contact';
+import { createStudy } from './study';
 import { createSelf } from './self';
 import { createStars } from './stars';
 import { rest, spring } from './spring';
@@ -22,10 +23,12 @@ import { rest, spring } from './spring';
   node, dipping out far enough to glimpse the constellation in between.
 
   Inside, a click opens a leaf: the camera moves up to it and leaves room for the
-  words beside it (NodeDetail.jsx). Four nodes have a stage of their own instead of
+  words beside it (NodeDetail.jsx). The nodes have a stage of their own instead of
   a core and dots: the projects are pictures on a ring (ring.js), the jobs stand
-  along a road (path.js), the skills are constellations (stars.js), and
-  he himself is a line that draws his name and his hobbies (self.js).
+  along a road (path.js), the skills are constellations (stars.js), what he
+  studied lies on a flight of steps (study.js), the ways to reach him are things to
+  pick up (contact.js), and he himself is a line that draws his name and his
+  hobbies (self.js).
 */
 
 const PHI = (1 + Math.sqrt(5)) / 2;
@@ -315,7 +318,9 @@ export function createBrain(canvas, opts = {}) {
               ? createSelf(children, calm)
               : node.contact
                 ? createContact(children, calm)
-                : null,
+                : node.study
+                  ? createStudy(children, calm)
+                  : null,
       close: children.map(() => rest()), // 1: this one is open
       logos: children.map(() => null), // what circles it then
     };

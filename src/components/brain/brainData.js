@@ -173,6 +173,8 @@ export const BRAIN_GRAPH = {
     ...(node.children && { children: node.children.map(pictures) }),
     // its leaves are things to pick up
     ...(node.label === 'CONTACT' && { contact: true }),
+    // its leaves lie on a flight of steps
+    ...(node.label === 'EDUCATION' && { study: true }),
     // its leaves are drawn by one line, after his name
     ...(node.label === 'ABOUT' && { self: true }),
     // its leaves are constellations

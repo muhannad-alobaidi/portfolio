@@ -28,7 +28,7 @@ const rise = {
   shown: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.22, 0.7, 0.2, 1] } },
 };
 
-const NodeDetail = ({ at, node, category, brain, part, onHide }) => {
+const NodeDetail = ({ at, node, category, brain, part, onHide, from }) => {
   // one of the skills is always open, a technology only when it was asked for
   const [tag, setTag] = useState(part?.name ?? node.skills?.[0].name ?? null);
   const list = useRef(null);
@@ -71,7 +71,7 @@ const NodeDetail = ({ at, node, category, brain, part, onHide }) => {
         <svg width="7" height="12" viewBox="0 0 7 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 1 1 6l5 5" />
         </svg>
-        {onHide ? 'Back to the drawing' : `All ${category.label.toLowerCase()}`}
+        {onHide ? `Back to ${from}` : `All ${category.label.toLowerCase()}`}
       </motion.button>
 
       <motion.h2 variants={rise}>{nameOf(node)}</motion.h2>

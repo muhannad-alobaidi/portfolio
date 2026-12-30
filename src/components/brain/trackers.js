@@ -27,5 +27,7 @@ export const starsTracker = { current: null };
 export const selfTracker = { current: null };
 /* the things to reach him by (contact.js) */
 export const contactTracker = { current: null };
+/* the steps of what he studied (study.js) */
+export const studyTracker = { current: null };
 /* and the road of the jobs (path.js) */
 export const pathTracker = { current: null };

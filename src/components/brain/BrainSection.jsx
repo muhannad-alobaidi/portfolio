@@ -3,11 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { createBrain } from './brainEngine';
 import { BRAIN_GRAPH } from './brainData';
-import { contactTracker, coreTracker, pathTracker, ringTracker, selfTracker, starsTracker } from './trackers';
+import { contactTracker, coreTracker, pathTracker, ringTracker, selfTracker, starsTracker, studyTracker } from './trackers';
 import AskBrain from './AskBrain';
 import BrainMark from './BrainMark';
 import ContactWords from './ContactWords';
 import NodeDetail from './NodeDetail';
+import StudyWords from './StudyWords';
 import { nano } from '../nano/nano';
 import { sounds } from '../../utils/sound';
 import { onStep } from '../../utils/steps';
@@ -32,13 +33,13 @@ const BrainSection = ({ progress }) => {
   const [focus, setFocus] = useState(null);
   const [open, setOpen] = useState(-1); // the leaf that is open in there
   const [part, setPart] = useState(null); // a star of it that was picked
-  const [told, setTold] = useState(false); // About: the words were asked for
+  const [told, setTold] = useState(false); // About and Education: the words were asked for
   const toldRef = useRef(false);
   const at = useMemo(() => [focus?.index, open], [focus?.index, open]);
   useEffect(() => {
     const brain = createBrain(canvasRef.current, {
       coreTracker,
-      stageTrackers: { ring: ringTracker, path: pathTracker, stars: starsTracker, self: selfTracker, contact: contactTracker },
+      stageTrackers: { ring: ringTracker, path: pathTracker, stars: starsTracker, self: selfTracker, contact: contactTracker, study: studyTracker },
       progress,
       onHover: (node, x, y, moveOnly) => {
         const card = cardRef.current;
@@ -102,7 +103,7 @@ const BrainSection = ({ progress }) => {
   }, [open]);
   useEffect(() => {
     toldRef.current = told;
-    if (selfTracker.current) selfTracker.current.told = told;
+    [selfTracker, studyTracker].forEach(({ current }) => current && (current.told = told));
   }, [told, focus]);
   const tell = on => {
     sounds.tap();
@@ -130,6 +131,7 @@ const BrainSection = ({ progress }) => {
   const category = focus && BRAIN_GRAPH.children[focus.index];
   const leaf = category?.children?.[open];
   const drawn = !!category?.dossier; // it is the drawing that speaks first
+  const asked = drawn || !!category?.study; // the words wait until they are
   const hide = () => tell(false);
 
   return (
@@ -144,9 +146,10 @@ const BrainSection = ({ progress }) => {
 
       <AnimatePresence mode="wait">
         {leaf && category.contact && <ContactWords key={at.join()} leaf={leaf} />}
-        {leaf && !category.contact && (!drawn || told) && (
-          <NodeDetail key={at.join()} at={at} node={leaf} category={category} brain={brainRef} part={part} onHide={drawn ? hide : undefined} />
+        {leaf && !category.contact && (!asked || told) && (
+          <NodeDetail key={at.join()} at={at} node={leaf} category={category} brain={brainRef} part={part} onHide={asked ? hide : undefined} from={drawn ? 'the drawing' : 'the steps'} />
         )}
+        {leaf && category.study && !told && <StudyWords key={at.join()} leaf={leaf} onTell={() => tell(true)} />}
         {!leaf && drawn && told && <AboutWords key="about" data={category.dossier} onHide={hide} />}
         {drawn && !told && <MoreWords key={`more ${open}`} leaf={leaf} onTell={() => tell(true)} />}
       </AnimatePresence>
@@ -155,7 +158,7 @@ const BrainSection = ({ progress }) => {
       <AskBrain brain={brainRef} quiet={drawn || !!leaf} />
 
       {/* the way back, on the line toward the brain */}
-      {focus && (drawn ? !told : !leaf || category.contact) && (
+      {focus && (asked ? !told : !leaf || category.contact) && (
         <button
           ref={backRef}
           type="button"
