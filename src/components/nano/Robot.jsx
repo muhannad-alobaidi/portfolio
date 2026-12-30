@@ -7,20 +7,23 @@
   In the room it never does the same thing twice in a row: every visit it picks
   another spot and another way to be there, sitting on an edge, standing or on
   its back, and flies once round the desk before it lands. It stays put for a
-  moment, and then gets on with its life (life.js).
+  moment, and then gets on with its life (life.js). You can take it by the head
+  and put it somewhere else: the pointer is handled here, the rest there.
 */
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { cameraHome, getStage } from '../../utils/stage';
+import { cameraHome, getStage, setStage } from '../../utils/stage';
 import { prefersReducedMotion } from '../../utils/device';
 import { sounds } from '../../utils/sound';
 import { HALF, LAYER, LIGHT, LIT, START, everywhere, fromPage, paint } from '../world/page';
 import { takeGlobe } from './globe';
 import { createLife } from './life';
+import { visible, watcher } from '../canvas/sight';
 import { animate, buildMascot, land, play, strike } from './mascot';
 import { dockMatrix, nano } from './nano';
+import { hush, say, talk, talking } from './speech';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -28,6 +31,10 @@ const NAP = 40000; // ms without a visitor doing anything
 const LINGER = 4.5; // seconds it stays where it landed
 const SIZE = 0.95;
 const CRUISE = 4.4; // units a second
+const HOLD = 1.05; // from its feet to where your hand has it
+const SLIP = 7; // px the pointer has to move for a click to become a grab
+/* the sound of what it does, where no words come with it */
+const HEARD = { wave: 'hello', dance: 'happy', hop: 'happy', stretch: 'sleepy', peek: 'ask', nod: 'yes', puzzle: 'hmm' };
 
 /* Where it can be. A yaw of 0 faces the front of the desk; standing up it turns
    to you instead. `edge`: nothing under it for a shadow to fall on. `by`: the
@@ -233,6 +240,18 @@ function buildGround() {
   return {
     shadow: shadow(),
     fallen: shadow(), // of the globe
+    // where it will land when you let go
+    mark: disc(
+      `${LIT}
+       uniform float uShow;
+       void main() {
+         float r = length(vAt);
+         float a = 0.55 * smoothstep(0.045, 0.0, abs(r - 0.8)) + 0.16 * smoothstep(0.85, 0.0, r);
+         gl_FragColor = lit(vec3(0.29, 0.91, 1.0) * a * uShow);
+       }`,
+      { uShow: { value: 0 } },
+      LIGHT
+    ),
     ring: disc(
       `${LIT}
        uniform float uAge;
@@ -260,6 +279,7 @@ const Robot = ({ progress }) => {
   const snores = useMemo(buildSnores, []);
   const place = useRef(null);
   const mouse = useRef({ x: 0, y: 0, moved: 0, stirred: 0 });
+  const press = useRef(null); // the pointer that is on it: { id, x, y, since }
 
   const s = useMemo(
     () => ({
@@ -279,6 +299,19 @@ const Robot = ({ progress }) => {
       going: 0, // how much of a walk, 0..1
       tap: 0,
       jet: 0,
+      // and in your hand
+      grabbed: false,
+      loose: false, // its life goes on although it never got to begin (reduced motion)
+      ray: null,
+      speed: new THREE.Vector3(),
+      swing: new THREE.Vector2(),
+      swung: new THREE.Vector2(),
+      hang: 0, // 1: it turns about your hand and not about its feet
+      kick: 0,
+      wide: 0,
+      trail: false,
+      edge: false,
+      visits: 0,
       shade: { ...ROUND },
       sparks: 0,
       ring: 1,
@@ -287,6 +320,7 @@ const Robot = ({ progress }) => {
       way: new THREE.Vector3(),
       look: new THREE.Vector3(),
       q: new THREE.Quaternion(),
+      lean: new THREE.Quaternion(),
       e: new THREE.Euler(0, 0, 0, 'YXZ'),
       scale: new THREE.Vector3(),
       m: new THREE.Matrix4(),
@@ -296,10 +330,13 @@ const Robot = ({ progress }) => {
   );
 
   const globe = useRef(null);
+  const inSight = useMemo(watcher, []);
   const life = useMemo(
     () =>
-      createLife({ me: s, bot, camera, controls: () => get().controls, globe: () => globe.current }),
-    [s, bot, camera, get]
+      createLife({
+        me: s, bot, camera, calm, controls: () => get().controls, globe: () => globe.current,
+      }),
+    [s, bot, camera, calm, get]
   );
 
   useEffect(() => {
@@ -320,7 +357,10 @@ const Robot = ({ progress }) => {
       life.stop();
       s.floor = s.spot.at.y;
       s.gaze = null;
-      s.asleep = s.begun = false;
+      s.asleep = s.begun = s.loose = s.edge = s.trail = false;
+      s.kick = s.wide = s.hang = 0;
+      s.swing.set(0, 0);
+      s.swung.set(0, 0);
       s.going = s.tap = s.jet = 0;
       s.facing = s.spot.yaw ?? facing;
 
@@ -342,10 +382,105 @@ const Robot = ({ progress }) => {
     };
     const put = () => {
       s.e.set(0, s.yaw, s.bank);
-      nano.body.compose(s.pos, s.q.setFromEuler(s.e), s.scale.setScalar(SIZE));
+      s.q.setFromEuler(s.e);
+      if (s.hang > 0.001) {
+        // its feet trail behind your hand
+        const { x, y } = s.swing;
+        s.lean.setFromEuler(s.e.set(x * s.hang, 0, y * s.hang));
+        s.q.premultiply(s.lean);
+        s.way.set(0, HOLD, 0).applyQuaternion(s.lean);
+        s.look.copy(s.pos).sub(s.way).y += HOLD;
+      } else s.look.copy(s.pos);
+      nano.body.compose(s.look, s.q, s.scale.setScalar(SIZE));
     };
     s.put = put;
     nano.cheer = () => play(bot, 'hop');
+    nano.order = () => life.fetch();
+    bot.heard = act => HEARD[act] && sounds.speak(HEARD[act]);
+    s.landed = () => {
+      s.ring = 0;
+      ground.ring.position.copy(s.pos).y += 0.012;
+    };
+    // with reduced motion it stays as you leave it
+    s.done = () => {
+      s.loose = false;
+      s.facing = s.yaw;
+      s.spot = { pose: s.form, at: s.pos.clone(), edge: s.edge, by: 'right' };
+    };
+
+    /* the hand */
+    const pointer = new THREE.Vector2();
+    const caster = new THREE.Raycaster();
+    s.ray = () => {
+      caster.setFromCamera(pointer, camera);
+      return caster.ray;
+    };
+    // not so far out that the rest of it would be off the page
+    const aim = e =>
+      pointer.set(
+        clamp((e.clientX / window.innerWidth) * 2 - 1, -0.93, 0.93),
+        clamp(1 - (e.clientY / window.innerHeight) * 2, -0.72, 0.86)
+      );
+    const grab = () => {
+      const p = press.current;
+      if (p.held || !nano.stays || nano.at !== 'desk') return;
+      p.held = true;
+      s.t = 1; // the tour is over, if it was still on it
+      s.rest = LINGER + 1;
+      s.begun = s.loose = s.grabbed = true;
+      s.bank = 0;
+      document.body.style.cursor = 'grabbing';
+      life.grab();
+    };
+    const release = () => {
+      const p = press.current;
+      if (!p) return;
+      press.current = null;
+      clearTimeout(p.timer);
+      s.grabbed = false;
+      document.body.style.cursor = 'auto';
+      const { controls } = get();
+      if (controls) controls.enabled = true;
+      return p;
+    };
+    s.release = release;
+    s.press = e => {
+      aim(e);
+      get().controls.enabled = false; // the room stays put meanwhile
+      press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, held: false, timer: setTimeout(grab, 260) };
+    };
+    const drag = e => {
+      const p = press.current;
+      if (!p || e.pointerId !== p.id) return;
+      aim(e);
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > SLIP) grab();
+    };
+    let dropped = 0;
+    const drop = e => {
+      if (!press.current || e.pointerId !== press.current.id) return;
+      const { held } = release();
+      if (held) dropped = performance.now();
+      else if (e.type === 'pointerup') s.poke();
+    };
+    // the click that comes after isn't meant for whatever it was dropped on
+    const noClick = e => {
+      if (performance.now() - dropped < 60) e.stopPropagation();
+    };
+    // nor is the finger that holds it scrolling the page
+    const noScroll = e => press.current && e.cancelable && e.preventDefault();
+    const canvas = gl.domElement;
+    window.addEventListener('pointermove', drag);
+    window.addEventListener('pointerup', drop);
+    window.addEventListener('pointercancel', drop);
+    window.addEventListener('click', noClick, true);
+    canvas.addEventListener('touchstart', noScroll, { passive: false });
+    canvas.addEventListener('touchmove', noScroll, { passive: false });
+    s.poke = () => {
+      if (life.poke()) return;
+      say('poke');
+      const hands = { lie: 'wave', floor: 'nod', carry: 'nod', push: 'nod', loaf: 'nod', stoop: 'nod', haul: 'nod' };
+      play(bot, hands[nano.form] ?? 'hop');
+    };
 
     const stir = () => (mouse.current.stirred = performance.now());
     const move = e => {
@@ -360,20 +495,29 @@ const Robot = ({ progress }) => {
     return () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('scroll', stir);
+      release();
+      window.removeEventListener('pointermove', drag);
+      window.removeEventListener('pointerup', drop);
+      window.removeEventListener('pointercancel', drop);
+      window.removeEventListener('click', noClick, true);
+      canvas.removeEventListener('touchstart', noScroll);
+      canvas.removeEventListener('touchmove', noScroll);
       life.stop();
+      hush();
+      setStage({ globe: 'up' });
       globe.current?.reset();
-      globe.current?.release();
+      globe.current?.dispose();
       globe.current = null;
-      nano.visit = nano.cheer = null;
+      nano.visit = nano.cheer = nano.order = null;
       nano.solid = 0;
       nano.at = null;
     };
-  }, [bot, calm, camera, life, progress, s]);
+  }, [bot, calm, camera, get, gl, ground, life, progress, s]);
 
   useEffect(
     () => () => {
       bot.dispose();
-      for (const o of [trail.points, ground.shadow, ground.fallen, ground.ring, snores]) {
+      for (const o of [trail.points, ground.shadow, ground.fallen, ground.ring, ground.mark, snores]) {
         o.geometry.dispose();
         o.material.dispose();
       }
@@ -409,14 +553,32 @@ const Robot = ({ progress }) => {
       fallen.material.uniforms.uDark.value = 0.6 * paint.room * (1 - smoothstep(high, 0, 1.8));
     }
     const inRoom = nano.at === 'desk' && solid > 0;
+    if (press.current && (!nano.stays || !inRoom)) s.release(); // called away
+    const state = !it || it.up || paint.room <= 0 ? 'up' : life.fetching ? 'fetch' : it.down ? 'down' : 'up';
+    if (state !== getStage().globe) setStage({ globe: state });
+    if (state === 'down' && talk.order) {
+      // over the globe, for as long as that can be seen
+      const seen = visible(s.way.copy(it.at), camera);
+      s.way.setY(it.at.y + 0.42).project(camera);
+      const onPage = s.way.z < 1 && Math.abs(s.way.x) < 0.96 && Math.abs(s.way.y) < 0.96;
+      talk.order.dataset.seen = inSight(seen && onPage, dt);
+      const x = clamp(((s.way.x + 1) / 2) * size.width, 76, size.width - 76 - (size.width > 767 ? 70 : 0));
+      const y = clamp(((1 - s.way.y) / 2) * size.height, 110, size.height - 96);
+      talk.order.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    }
+    const { mark } = ground;
+    const shown = mark.material.uniforms.uShow;
+    shown.value = damp(shown.value, inRoom && s.grabbed ? 0.8 : 0, 9, dt);
+    mark.visible = shown.value > 0.01;
     s.ring = Math.min(1, s.ring + dt / 0.8);
     ground.ring.visible = s.ring < 1 && paint.room > 0;
     ground.ring.material.uniforms.uAge.value = s.ring;
-    ground.shadow.visible = inRoom && !s.spot.edge;
+    ground.shadow.visible = inRoom && !s.edge && (s.begun || !s.spot.edge);
 
     root.visible = solid > 0;
     nano.touring = inRoom && solid >= 1 && !!s.path && s.t < 1;
     snores.visible = false;
+    if (!root.visible || nano.at !== 'desk' || !nano.stays) if (talking()) hush();
     if (!root.visible) {
       s.was = null;
       return;
@@ -483,7 +645,8 @@ const Robot = ({ progress }) => {
         s.ring = 0;
         ground.ring.position.copy(s.spot.at).y += 0.012;
         sounds.settle();
-        bot.now.next = t + 2;
+        bot.now.next = t + 3.5;
+        say(s.visits++ ? 'back' : 'arrive', s.visits > 1 ? undefined : 4);
       }
 
       s.sparks += dt * 46 * clamp(speed / CRUISE, 0, 1);
@@ -494,7 +657,7 @@ const Robot = ({ progress }) => {
     } else if (!s.path || s.t >= 1) {
       s.bank = damp(s.bank, 0, 6, dt);
       s.rest += dt;
-      living = !calm && s.rest > LINGER;
+      living = s.loose || (!calm && s.rest > LINGER);
       if (!living) {
         s.yaw += shortest(s.facing - s.yaw) * (1 - Math.exp(-6 * dt));
         // it lands on its feet, and only then lies down
@@ -504,15 +667,34 @@ const Robot = ({ progress }) => {
         s.begun = true;
         life.step(dt, idle);
         nano.form = s.form;
+        if (s.trail) {
+          s.sparks += dt * 34;
+          while (s.sparks > 1) {
+            s.sparks--;
+            trail.drop(s.pos, 0.16);
+          }
+        }
         bot.now.tap = damp(bot.now.tap, s.tap, 8, dt);
       } else {
         // called away: hands off everything
         life.stop();
-        s.going = 0;
+        s.going = s.jet = 0;
+        s.edge = false;
       }
       bot.now.walk = damp(bot.now.walk, s.going, 10, dt);
     }
+    // hanging, it swings: a pendulum pulled along by its top
+    s.hang = damp(s.hang, s.grabbed ? 1 : 0, s.grabbed ? 9 : 5, dt);
+    const { swing, swung } = s;
+    const pull = s.grabbed ? 0.16 : 0;
+    swung.x += ((clamp(s.speed.z * pull, -0.8, 0.8) - swing.x) * 62 - swung.x * 6.5) * dt;
+    swung.y += ((clamp(-s.speed.x * pull, -0.8, 0.8) - swing.y) * 62 - swung.y * 6.5) * dt;
+    swing.addScaledVector(swung, dt);
+    bot.now.kick = s.kick;
+    bot.now.wide = s.wide;
     s.put();
+    mark.position.set(s.pos.x, s.floor + 0.012, s.pos.z);
+    mark.scale.setScalar(0.42);
     root.matrix.copy(nano.body);
     root.matrixWorldNeedsUpdate = true;
 
@@ -530,7 +712,7 @@ const Robot = ({ progress }) => {
     shadow.rotation.y = s.yaw;
     shadow.scale.set(0.34 + height * 0.1, 1, shade.long + height * 0.1);
     shadow.material.uniforms.uDark.value =
-      0.55 * solid * paint.room * (1 - smoothstep(height, 0.1, 1.2));
+      0.55 * solid * paint.room * (1 - smoothstep(height, 0.1, s.grabbed ? 2.6 : 1.2));
 
     // it looks where it is going, and at you as often as it can
     const eyes = 0.7 * SIZE;
@@ -544,10 +726,23 @@ const Robot = ({ progress }) => {
       pose: nano.form,
       look: s.look,
       // in its own life it does nothing by itself
-      mood: living ? 'busy' : 'idle',
+      mood: talking() ? 'talk' : living ? 'busy' : 'idle',
       sleepy: s.asleep || (!calm && !aloft && !living && idle && !getStage().phone),
     });
     life.after();
+
+    if (talking() && talk.bubble) {
+      bot.parts.antenna.updateWorldMatrix(true, false);
+      s.way.setFromMatrixPosition(bot.parts.antenna.matrixWorld).y += 0.24;
+      s.way.project(camera);
+      const x = ((s.way.x + 1) / 2) * size.width;
+      const y = Math.max(64, ((1 - s.way.y) / 2) * size.height);
+      // it gives way at the edges, and its tail stays where it is
+      const half = (talk.bubble.lastElementChild?.offsetWidth ?? 120) / 2;
+      const at = clamp(x, half + 10, size.width - half - 10 - (size.width > 767 ? 70 : 0));
+      talk.bubble.style.transform = `translate(${at.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      talk.bubble.style.setProperty('--tail', `${clamp(x - at, 18 - half, half - 18).toFixed(1)}px`);
+    }
 
     const drowsy = bot.now.sleepy * solid * paint.room;
     if (drowsy > 0.05) {
@@ -559,33 +754,38 @@ const Robot = ({ progress }) => {
     }
   });
 
-  const awake = () => nano.at === 'desk' && nano.solid >= 1;
+  const awake = () =>
+    nano.at === 'desk' && nano.solid >= 1 && nano.stays && !getStage().phone && !getStage().monitor && !getStage().laptop;
   return (
     <>
       <group ref={place} matrixAutoUpdate={false} visible={false}>
-        <primitive
-          object={bot.root}
-          onClick={e => {
-            if (e.delta > 6 || !awake()) return;
+        <primitive object={bot.root} />
+        {/* what you take hold of: simpler than the robot, and easier to hit */}
+        <mesh
+          visible={false}
+          position={[0, 0.62, 0]}
+          onPointerDown={e => {
+            if (!awake() || !e.isPrimary || e.button) return;
             e.stopPropagation();
-            sounds.note();
-            if (life.poke()) return;
-            const hands = { lie: 'wave', floor: 'nod', carry: 'nod', push: 'nod', loaf: 'nod' };
-            play(bot, hands[nano.form] ?? 'hop');
+            s.press(e);
           }}
+          onClick={e => awake() && e.stopPropagation()}
           onPointerOver={e => {
             if (!awake()) return;
             e.stopPropagation();
-            document.body.style.cursor = 'pointer';
+            document.body.style.cursor = 'grab';
           }}
           onPointerOut={() => {
-            document.body.style.cursor = 'auto';
+            if (!press.current) document.body.style.cursor = 'auto';
           }}
-        />
+        >
+          <boxGeometry args={[0.8, 1.2, 0.62]} />
+        </mesh>
       </group>
       <primitive object={trail.points} />
       <primitive object={ground.shadow} />
       <primitive object={ground.fallen} />
+      <primitive object={ground.mark} />
       <primitive object={snores} />
       <primitive object={ground.ring} />
     </>

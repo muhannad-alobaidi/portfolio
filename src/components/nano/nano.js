@@ -21,7 +21,12 @@ export const nano = {
   touring: false,
   visit: null, // pick a spot in the room and a way to get there
   cheer: null,
+  order: null, // sends it to pick up the globe
+  helping: false, // it has his mouse, and he sits back meanwhile
+  thanked: -1e9, // ms: when he nodded at it for that
   notice: null, // { at: Vector3, until: ms }: something in the room he should look at
+
+  onAct: null, // told what they show on the home screen, as they set off (HeroRole)
 
   crowd: 1, // share of the bots this machine can take, 0..1
   core: null, // { x, y } of the brain in CSS px

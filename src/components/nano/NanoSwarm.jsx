@@ -23,11 +23,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { SECTIONS } from '../../utils/sceneTransition';
 import { isLowPower, prefersReducedMotion } from '../../utils/device';
 import { setSwarm, sounds } from '../../utils/sound';
+import { boot } from '../../utils/boot';
 import { CLOCK } from '../canvas/revealMaterial';
 import { HALF, LAYER, LIGHT, PLANE, everywhere, toPage } from '../world/page';
 import { dockMatrix, nano } from './nano';
 import { LIKE, POSES, buildMascot, strike } from './mascot';
-import { meshForm, orbitForm, projectorForm, textForm } from './forms';
+import { DRAWINGS } from './drawings';
+import { drawnForm, meshForm, orbitForm, projectorForm, textForm } from './forms';
 import {
   BOT_FRAG,
   BOT_VERT,
@@ -43,13 +45,13 @@ const { clamp, damp } = THREE.MathUtils;
 
 /* what it does with its time on the home screen: [shape, seconds] */
 const HABITS = [
+  ['name', 6],
+  ['web', 6.5],
+  ['app', 6.5],
+  ['stack', 6.5],
   ['name', 7],
   ['rogue', 7.6],
-  ['name', 3],
-  ['tag', 6.5],
-  ['name', 9],
-  ['rogue', 7.6],
-  ['face', 7.5],
+  ['face', 7],
 ];
 /* how fast the bots live: scales every trip, spring and antic together */
 const SPEED = 1.15;
@@ -59,7 +61,7 @@ const TRIPS = {
   habit: { pace: 1.7, spread: 0.5 },
   seat: { pace: 1.35, spread: 0.65 }, // projectors -> robot
   errand: { pace: 0.8, spread: 0.12 },
-  arrive: { pace: 1.5, spread: 0.3 }, // the very first
+  arrive: { pace: 1.3, spread: 0.42 }, // from the loading screen's mark to the name
 };
 // the front, the middle and the tail of the swarm, by their turn to leave
 const WATCHED = [0.06, 0.5, 0.95];
@@ -114,6 +116,7 @@ function createSwarm(gl) {
     orbit: orbitForm(size, bots),
     projectors: null, // once the room has been measured
   };
+  for (const key in DRAWINGS) maps[key] = drawnForm(DRAWINGS[key], size, bots);
   // the robot, once for every way it can hold itself
   const bot = buildMascot();
   for (const pose in POSES) {
@@ -285,12 +288,16 @@ const NanoSwarm = ({ progress }) => {
       habit: 0,
       habitT: 0,
       letter: 0,
-      from: 'cloud',
-      to: 'name',
+      // as the loading screen leaves them, and there already
+      from: 'tag',
+      to: 'tag',
       trip: TRIPS.arrive,
-      along: WATCHED.map(() => 0), // how far the watched ones are
-      begin: 0, // set for one frame when a trip starts
+      along: WATCHED.map(() => 1), // how far the watched ones are
+      poured: true, // the sound of them falling into place, once a trip
+      hushed: null,
+      begin: 1, // set for one frame when a trip starts
       snap: true,
+      first: true, // they have yet to spell the name
       here: null,
       heading: 0, // section they are going to
       quiet: 0, // how long the scroll has been still
@@ -371,13 +378,19 @@ const NanoSwarm = ({ progress }) => {
         case 'here':
           m.identity();
           return { map: s.here };
-        case 'cloud':
-          m.makeScale(5, 4, 3);
-          return { map: maps.orbit.map, size: 0.03 * grain };
         case 'name':
         case 'tag':
           m.makeScale(wide, wide, wide);
           return { map: maps[key].map, size: maps[key].pitch * wide * 0.86 };
+        case 'web':
+        case 'app':
+        case 'stack': {
+          // a little higher than the middle: the line below needs its room
+          const big = wide * 0.9;
+          s.e.set(Math.sin(t * 0.6) * 0.07, Math.sin(t * 0.45) * 0.34, 0);
+          m.compose(s.at.set(0, 0.32, 0), s.q.setFromEuler(s.e), s.scale.setScalar(big));
+          return { map: maps[key].map, size: maps[key].pitch * big * 0.86 };
+        }
         case 'face': {
           const big = 2.5 * Math.min(1, aspect * 1.4);
           s.e.set(Math.sin(t * 0.8) * 0.08, Math.sin(t * 0.55) * 0.4, 0);
@@ -423,8 +436,12 @@ const NanoSwarm = ({ progress }) => {
     let trip = TRIPS.scroll;
     if (home) {
       const [act, lasts] = HABITS[s.habit];
-      wanted = act === 'rogue' ? 'name' : act;
-      if (whole && s.to === wanted) {
+      wanted = !boot.open ? 'tag' : act === 'rogue' ? 'name' : act;
+      if (s.first && boot.open) {
+        s.first = false;
+        trip = TRIPS.arrive;
+      }
+      if (whole && s.to === wanted && boot.open) {
         s.habitT += dt;
         trip = TRIPS.habit;
         if (act === 'rogue') {
@@ -468,10 +485,14 @@ const NanoSwarm = ({ progress }) => {
       if (s.from === 'here') s.here = swarm.here();
       s.left = nano.form;
       s.to = wanted;
+      if (home) nano.onAct?.(wanted);
       if (wanted === 'desk') nano.visit?.();
       s.trip = trip;
       s.begin = 0;
       s.along.fill(0);
+      s.hushed?.();
+      s.hushed = null;
+      s.poured = false;
       s.lock = s.settled = 0;
     }
     const { pace, spread } = s.trip;
@@ -481,6 +502,13 @@ const NanoSwarm = ({ progress }) => {
       const rate = clamp((1.03 - x) * 4, 0, 1) / (pace * (1 + 1.1 * order));
       s.along[i] = calm ? 1 : Math.min(1, x + rate * dt * SPEED);
     });
+
+    /* ── and click into place, the first ones first ── */
+    if (!s.poured && s.along[0] > 0.9) {
+      s.poured = true;
+      const side = { desk: 0.35, dock: -0.8 };
+      if (!calm && !s.errand) s.hushed = sounds.pour((pace * 1.05) / SPEED + 0.25, side[s.to]);
+    }
 
     /* ── hand over to the solid robot once everyone is in place ── */
     const there = s.along[2] > 0.98;

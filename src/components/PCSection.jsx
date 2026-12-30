@@ -2,13 +2,16 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { Callouts } from './canvas/Callouts';
 import PhoneBar from './PhoneBar';
+import RobotTalk from './RobotTalk';
 import { useBaghdad } from '../utils/baghdad';
-import { closePhone, openPhone, setStage, useStage } from '../utils/stage';
+import { closeLaptop, closePhone, openPhone, setStage, useStage } from '../utils/stage';
 import { Suspense, lazy, useEffect, useCallback } from 'react';
 
 // the fake VS Code UI is a sizeable tree pulled in only when the user clicks
 // into the monitor — keep it out of the scene's initial chunk
 const MonitorUI = lazy(() => import('./monitor/MonitorUI'));
+
+const GamePages = lazy(() => import('./laptop/GamePages'));
 
 const RoomClock = () => {
   const { clock, status } = useBaghdad();
@@ -28,11 +31,14 @@ const RoomClock = () => {
 const PCSection = ({ showUi, setShowUi, screenRect }) => {
   const phone = useStage('phone');
   const holo = useStage('holo');
+  const laptop = useStage('laptop');
+  const laptopOpen = useStage('laptopOpen');
+  const laptopRect = useStage('laptopRect');
 
   // hard scroll lock while zoomed in: freeze body AND the root scroller
   // (the actual snap container), keeping the scroll position pinned so
   // navigating inside the monitor can't snap the page to another section
-  const locked = showUi || phone;
+  const locked = showUi || phone || laptop;
   useEffect(() => {
     if (!locked) return;
     const y = window.scrollY;
@@ -57,11 +63,13 @@ const PCSection = ({ showUi, setShowUi, screenRect }) => {
     const onKey = e => {
       if (e.key !== 'Escape') return;
       if (phone) closePhone();
-      else setShowUi(false);
+      else if (laptop) {
+        if (laptopOpen) closeLaptop();
+      } else setShowUi(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [locked, phone, setShowUi]);
+  }, [locked, phone, laptop, laptopOpen, setShowUi]);
 
   // Temrinak leaves the monitor: the screen closes and the phone takes over
   const pickUpPhone = useCallback(() => {
@@ -86,7 +94,29 @@ const PCSection = ({ showUi, setShowUi, screenRect }) => {
         </>
       )}
       <Callouts />
+      <RobotTalk />
       <AnimatePresence>{phone && <PhoneBar />}</AnimatePresence>
+      <AnimatePresence>
+        {laptopOpen && laptopRect && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.6 }}
+            className="pointer-events-auto fixed z-60 overflow-hidden rounded-[3px]"
+            // like the monitor: too small to read on a phone, so it gets the window
+            style={
+              laptopRect.width < 700
+                ? { inset: '72px 2vw 2dvh', borderRadius: 12 } // below the nav
+                : laptopRect
+            }
+          >
+            <Suspense fallback={null}>
+              <GamePages close={() => closeLaptop()} />
+            </Suspense>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {showUi && screenRect && (
           <motion.div

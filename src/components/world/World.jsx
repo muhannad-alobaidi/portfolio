@@ -21,9 +21,11 @@ import Director from './Director';
 import Sky from './Sky';
 import { FOV, LAYER, START, everywhere, paint } from './page';
 import { maxDpr } from '../../utils/device';
+import { modelsHere } from '../../utils/preloadScenes';
 import { useWebGLRecovery } from '../../utils/useContextRecovery';
 
-const Room = lazy(() => import('../canvas/Room'));
+// not before its models, or it would fetch them a second time
+const Room = lazy(() => Promise.all([import('../canvas/Room'), modelsHere]).then(([m]) => m));
 const BrainCore = lazy(() => import('../brain/BrainCore'));
 
 /* Fades what has been drawn so far into the page behind the canvas. */

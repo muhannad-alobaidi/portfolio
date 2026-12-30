@@ -13,6 +13,8 @@ let windTone = null;
 let swarm = null;
 let swarmTone = null;
 let swarmPan = null;
+let close = null;
+let pours = [];
 let on = false;
 const listeners = new Set();
 
@@ -111,6 +113,13 @@ function build() {
     o.start();
     shimmer.start();
   });
+
+  // right by your ear: no echo, and nothing sharp
+  close = ctx.createBiquadFilter();
+  close.type = 'lowpass';
+  close.frequency.value = 5200;
+  close.connect(master);
+  pours = [0, 1, 2].map(renderPour);
 
   // now and then, a single note
   const drift = () => {
@@ -222,7 +231,154 @@ function hum(from, to, seconds, volume, delay = 0) {
   o.stop(t + seconds * 1.6);
 }
 
+/*
+  The swarm falling into place, up close: a couple of hundred small beads
+  clicking home one after the other, from left to right as the shape fills.
+  Rendered once, two seconds long, and played back at the pace that is needed.
+*/
+const POUR = 2;
+function renderPour() {
+  const rate = ctx.sampleRate;
+  const out = ctx.createBuffer(2, rate * (POUR + 0.2), rate);
+  const sides = [out.getChannelData(0), out.getChannelData(1)];
+  const COUNT = 210;
+  for (let i = 0; i < COUNT; i++) {
+    const u = (i + Math.random()) / COUNT;
+    const start = Math.floor(POUR * u ** 0.85 * rate);
+    const ring = (0.004 + Math.random() * 0.009) * rate; // samples
+    const w = ((1300 + Math.random() * 1500 + u * 700) * Math.PI * 2) / rate;
+    const loud = (0.12 + 0.88 * Math.random() ** 2.5) * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, u * 1.05)));
+    const pan = Math.min(1, Math.max(0, u * 0.8 + 0.1 + (Math.random() - 0.5) * 0.4)) * (Math.PI / 2);
+    const left = Math.cos(pan) * loud * 0.4;
+    const right = Math.sin(pan) * loud * 0.4;
+    for (let k = 0; k < ring * 7 && start + k < out.length; k++) {
+      const v =
+        Math.min(1, k / 14) *
+        (Math.sin(w * k) * Math.exp(-k / ring) +
+          0.4 * Math.sin(w * 2.76 * k) * Math.exp(-k / (ring * 0.4)) +
+          0.3 * (Math.random() * 2 - 1) * Math.exp(-k / (rate * 0.0012)));
+      sides[0][start + k] += v * left;
+      sides[1][start + k] += v * right;
+    }
+  }
+  return out;
+}
+
+/* A dry knock: a pitch that drops as it dies. */
+function knock(from, to, seconds, volume, delay = 0) {
+  if (!on || !ctx) return;
+  const t = ctx.currentTime + delay;
+  const o = ctx.createOscillator();
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + seconds * 0.5);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(volume, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  o.connect(g).connect(close);
+  o.start(t);
+  o.stop(t + seconds + 0.02);
+}
+
+/* Beads for that many seconds, `x` from left to right (-1..1), and a soft lock
+   at the end. Returns a way to call it off. */
+function pour(seconds, x = 0) {
+  if (!on || !ctx) return null;
+  const t = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = pours[(Math.random() * pours.length) | 0];
+  src.playbackRate.value = Math.min(1.35, Math.max(0.75, POUR / seconds));
+  const g = ctx.createGain();
+  g.gain.value = 0.3;
+  const pan = ctx.createStereoPanner();
+  pan.pan.value = x * 0.5;
+  src.connect(g).connect(pan).connect(close);
+  src.start(t);
+  const lock = setTimeout(() => {
+    knock(196, 92, 0.16, 0.2);
+    knock(830, 610, 0.035, 0.05);
+    for (const [i, f] of [293.66, 440, 587.33].entries()) hum(f, f, 1.5, 0.009, 0.05 + i * 0.07);
+  }, seconds * 1000);
+  return () => {
+    clearTimeout(lock);
+    g.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+    src.stop(ctx.currentTime + 0.8);
+  };
+}
+
+/* What the robot says, without words: [from, to, seconds] a syllable, in Hz. */
+const VOICE = {
+  hello: [[520, 660, 0.11], [700, 900, 0.17]],
+  ask: [[470, 510, 0.1], [560, 840, 0.2]],
+  yes: [[650, 670, 0.07], [880, 900, 0.13]],
+  happy: [[590, 660, 0.09], [740, 790, 0.09], [880, 1050, 0.18]],
+  hmm: [[350, 320, 0.2], [330, 370, 0.22]],
+  sneaky: [[420, 410, 0.05], [380, 370, 0.05], [420, 440, 0.08]],
+  oops: [[640, 450, 0.15], [430, 290, 0.26]],
+  effort: [[250, 350, 0.42]],
+  sleepy: [[430, 250, 0.55]],
+  whee: [[480, 1020, 0.32], [1000, 760, 0.28]],
+  phew: [[720, 340, 0.42]],
+  dizzy: [[600, 420, 0.2], [420, 580, 0.2], [560, 380, 0.24], [380, 450, 0.2]],
+};
+let spoke = 0;
+function speak(kind) {
+  if (!on || !ctx || !VOICE[kind]) return;
+  // one thing at a time
+  if (ctx.currentTime - spoke < 0.4) return;
+  spoke = ctx.currentTime;
+  let t = ctx.currentTime + 0.02;
+  const key = 0.96 + Math.random() * 0.08;
+  // a small round mouth
+  const mouth = ctx.createBiquadFilter();
+  mouth.type = 'lowpass';
+  mouth.Q.value = 2.5;
+  mouth.connect(close);
+  const far = ctx.createGain();
+  far.gain.value = 0.25;
+  mouth.connect(far).connect(space);
+  for (const [from, to, seconds] of VOICE[kind]) {
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(from * key, t);
+    o.frequency.exponentialRampToValueAtTime(to * key, t + seconds);
+    const wobble = ctx.createOscillator();
+    wobble.frequency.value = 13;
+    const depth = ctx.createGain();
+    depth.gain.value = 9;
+    wobble.connect(depth).connect(o.frequency);
+    mouth.frequency.setTargetAtTime(1900, t, 0.03);
+    mouth.frequency.setTargetAtTime(900, t + seconds * 0.6, 0.05);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.05, t + 0.022);
+    g.gain.setTargetAtTime(0, t + seconds * 0.75, seconds * 0.16);
+    o.connect(g).connect(mouth);
+    for (const n of [o, wobble]) {
+      n.start(t);
+      n.stop(t + seconds * 1.7);
+    }
+    t += seconds + 0.035;
+  }
+}
+
 export const sounds = {
+  pour,
+  speak,
+  // picked up by the head, and put down again
+  grab: () => {
+    knock(420, 700, 0.09, 0.06);
+    glide(420, 900, 0.3, 0.04);
+  },
+  plop: force => {
+    knock(210, 88, 0.17, 0.1 + 0.12 * force);
+    knock(700, 480, 0.04, 0.03);
+  },
+  jet: s => glide(260, 190, s, 0.16),
+  clink: () => {
+    knock(1180, 1120, 0.09, 0.03);
+    knock(240, 130, 0.13, 0.1);
+  },
   note,
   // the bots: a shape falls into place, one of them is curious, or gives up
   settle: () => [293.66, 440, 659.26].forEach((f, i) => hum(f, f, 1.6, 0.016, i * 0.16)),
@@ -234,6 +390,10 @@ export const sounds = {
   step: () => hum(150 + Math.random() * 30, 92, 0.1, 0.012),
   leap: () => glide(320, 760, 0.5, 0.05),
   tap: () => hum(1050 + Math.random() * 260, 1000, 0.07, 0.006),
+  click: () => {
+    knock(1900, 1500, 0.025, 0.05);
+    knock(2300, 1900, 0.02, 0.03, 0.07);
+  },
   slide: s => glide(240, 180, s, 0.07),
   thud: force => {
     hum(118, 52, 0.32, 0.16 * force);

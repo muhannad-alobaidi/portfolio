@@ -1,9 +1,27 @@
-import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
+import { defineConfig, transformWithEsbuild } from 'vite';
 import react from '@vitejs/plugin-react';
+
+/* puts the loading screen into the page itself, so it waits for no request */
+const inlineBoot = {
+  name: 'inline-boot',
+  async transformIndexHtml(html) {
+    const file = new URL('./src/boot/boot.js', import.meta.url);
+    const { code } = await transformWithEsbuild(
+      readFileSync(file, 'utf8'),
+      'boot.js',
+      {
+        minify: true,
+        sourcemap: false,
+      }
+    );
+    return html.replace('<!-- boot -->', () => `<script>${code}</script>`);
+  },
+};
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), inlineBoot],
   build: {
     rollupOptions: {
       output: {
@@ -15,7 +33,10 @@ export default defineConfig({
         */
         manualChunks(id) {
           if (!id.includes('node_modules')) return;
-          if (id.includes('three-stdlib') || /node_modules[\\/]three[\\/]/.test(id)) {
+          if (
+            id.includes('three-stdlib') ||
+            /node_modules[\\/]three[\\/]/.test(id)
+          ) {
             return 'three';
           }
           if (id.includes('@react-three')) return 'react-three';

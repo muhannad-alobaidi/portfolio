@@ -3,6 +3,7 @@ import World from './world/World';
 import { sceneReady } from '../utils/preloadScenes';
 import { setWind } from '../utils/sound';
 import ErrorBoundary from './ErrorBoundary';
+import HeroRole from './HeroRole';
 import {
   opacities,
   visibility,
@@ -266,12 +267,7 @@ const ScrollExperience = () => {
         {/* the name itself is the swarm, not DOM text. This line sits low
             enough to clear every shape it takes. */}
         <h1 className="sr-only">Muhannad Alobaidi</h1>
-        <div
-          className="absolute left-1/2 top-[78%] -translate-x-1/2 text-center font-mono text-[11px] md:text-sm tracking-[3px] md:tracking-[5px] text-neon/70 pointer-events-none"
-          style={{ zIndex: 1 }}
-        >
-          FULLSTACK / MOBILE DEVELOPER
-        </div>
+        <HeroRole />
       </div>
 
       <div
@@ -330,10 +326,13 @@ const ScrollExperience = () => {
       {/* scroll hint, fades once you move */}
       <div
         ref={hintRef}
-        className="fixed bottom-6 left-1/2 -translate-x-1/2 font-mono text-[10px] tracking-[4px] text-neon/60 pointer-events-none transition-opacity duration-500"
+        className="fixed bottom-6 left-1/2 -translate-x-1/2 pointer-events-none transition-opacity duration-500"
         style={{ opacity: 1, zIndex: 4 }}
       >
-        SCROLL ▾
+        {/* a bot on its way down */}
+        <span className="boot-in block w-px h-9 bg-gradient-to-b from-transparent to-neon/40">
+          <span className="scroll-bot" />
+        </span>
       </div>
     </>
   );

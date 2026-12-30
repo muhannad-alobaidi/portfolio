@@ -10,12 +10,15 @@ import { OrbitControls } from '@react-three/drei';
 import Muha from '../Muha2';
 import Desk from './Desk';
 import Phone from './Phone';
+import Laptop from './Laptop';
 import Character from './Character';
+import Mouse from './Mouse';
 import { CalloutTracker } from './Callouts';
 import RoomLight from './RoomLight';
+import Floor from './Floor';
 import Materialize from './Materialize';
 import { framing, paint } from '../world/page';
-import { sceneReady } from '../../utils/preloadScenes';
+import { forgetFiles, sceneReady } from '../../utils/preloadScenes';
 
 // OrbitControls sets touch-action:none on the canvas when it connects;
 // restore vertical panning so the page can still be scrolled by touch
@@ -49,7 +52,10 @@ const Room = ({ progress, monitor }) => {
 
   useFrame(() => {
     room.current.visible = paint.room > 0 || paint.warm > 0;
-    if (paint.warm > 0 && --paint.warm === 0) sceneReady.current = true;
+    if (paint.warm > 0 && --paint.warm === 0) {
+      sceneReady.current = true;
+      forgetFiles();
+    }
   });
 
   return (
@@ -73,6 +79,7 @@ const Room = ({ progress, monitor }) => {
         enablePan={false}
       />
       <group ref={room}>
+        <Floor />
         {/* the models build in rather than popping: hologram -> scan ->
             textured. Materialize patches their materials in a layout effect,
             before the compile above */}
@@ -80,8 +87,10 @@ const Room = ({ progress, monitor }) => {
           <Muha {...monitor} />
           <Desk />
           <Phone />
+          <Laptop />
         </Materialize>
         <Character />
+        <Mouse />
         <CalloutTracker progress={progress} />
       </group>
     </>

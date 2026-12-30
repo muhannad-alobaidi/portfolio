@@ -51,11 +51,51 @@ const pack = (bots, dust, size) => {
   return t;
 };
 
+/* what text and drawings are made on, and its size on the page */
+const SHEET = [1230, 615];
+const UNIT = 8.2 / SHEET[0];
+
+/* A drawing (drawings.js): every part on the same grid, at its own distance. */
+export function drawnForm(parts, size, bots) {
+  const [W, H] = SHEET;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = g.strokeStyle = '#fff';
+  const layers = parts.map(([z, tint, draw]) => {
+    g.clearRect(0, 0, W, H);
+    g.save();
+    draw(g);
+    g.restore();
+    return [z, tint, g.getImageData(0, 0, W, H).data];
+  });
+  const grid = step => {
+    const out = [];
+    for (const [z, tint, img] of layers)
+      for (let y = step / 2; y < H; y += step)
+        for (let x = step / 2; x < W; x += step)
+          if (img[((y | 0) * W + (x | 0)) * 4 + 3] > 128)
+            out.push([(x - W / 2) * UNIT, (H / 2 - y) * UNIT, z, tint]);
+    return out;
+  };
+  let step = 4;
+  let even = grid(step);
+  while (even.length > bots) even = grid((step += 0.25));
+  even.wanted = bots;
+  const loose = grid(3).map(([x, y, z, tint]) => [
+    x + (Math.random() - 0.5) * 0.04,
+    y + (Math.random() - 0.5) * 0.04,
+    z + (Math.random() - 0.5) * 0.3,
+    tint,
+  ]);
+  return { map: pack(even, loose, size), pitch: step * UNIT };
+}
+
 /* Lines of text, centred, 8.2 wide. Also returns each letter's box. */
 export function textForm(lines, size, bots) {
-  const W = 1230;
-  const H = 615;
-  const K = 8.2 / W;
+  const [W, H] = SHEET;
+  const K = UNIT;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -66,7 +106,9 @@ export function textForm(lines, size, bots) {
   let px = 280;
   do {
     px -= 4;
-    g.font = `900 ${px}px Poppins, Arial, sans-serif`;
+    // a system font: a web font may or may not be here yet, and the loading
+    // screen (boot/boot.js) has to draw the same letters
+    g.font = `900 ${px}px Arial, Helvetica, sans-serif`;
   } while (px > 60 && lines.some(l => g.measureText(l).width > W * 0.94));
 
   const letters = [];
@@ -121,7 +163,7 @@ function surface(root, count) {
   const tris = [];
   let total = 0;
   root.traverse(o => {
-    if (!o.isMesh || !o.visible) return;
+    if (!o.isMesh || !o.visible || o.userData.ghost) return;
     const { index, attributes } = o.geometry;
     const n = index ? index.count : attributes.position.count;
     const tint = o.material.userData.tint ?? TINT.shell;

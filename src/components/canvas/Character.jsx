@@ -1,15 +1,15 @@
 /* eslint-disable react/no-unknown-property */
 /*
-  Him, reacting: his head follows the cursor, he looks up at you when you reach
-  for his monitor, and clicking him turns him back into a hologram with his
-  skills circling around him.
+  Him, reacting: he looks up at you when you reach for his monitor, and clicking
+  him turns him back into a hologram with his skills circling around him. While the robot helps him out he sits back, thinks,
+  and keeps an eye on it.
 
   Must be mounted AFTER <Muha/>: the head turn is added on top of the typing
   animation, so it has to run once the mixer has posed the bones this frame.
 */
 import { useEffect, useMemo, useRef } from 'react';
 import { useGLTF } from '@react-three/drei';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { MUHA_MODEL } from '../modelPaths';
 import { extendGLTFLoader } from '../../utils/gltfLoader';
@@ -19,6 +19,7 @@ import { prefersReducedMotion } from '../../utils/device';
 import { CLOCK, REVEAL_MAN } from './revealMaterial';
 import { nano } from '../nano/nano';
 import { paint } from '../world/page';
+import { createThinking } from './think';
 
 const { clamp, damp, smoothstep } = THREE.MathUtils;
 
@@ -105,6 +106,8 @@ function buildOrbit() {
 const findBone = (skeleton, name) =>
   skeleton.bones.find(b => new RegExp(`${name}(_\\d+)?$`).test(b.name));
 
+/* the middle of his monitor, where he looks when it isn't at the robot */
+const SCREEN = new THREE.Vector3(-0.19, 3.81, 3.03);
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 
@@ -114,6 +117,7 @@ const Character = () => {
     const { skeleton } = nodes.Wolf3D_Head;
     return {
       hips: findBone(skeleton, 'Hips'),
+      think: createThinking(name => findBone(skeleton, name)),
       turn: [
         { bone: findBone(skeleton, 'Neck'), share: 0.4 },
         { bone: findBone(skeleton, 'Head'), share: 0.6 },
@@ -136,19 +140,17 @@ const Character = () => {
     [orbit]
   );
 
-  const gl = useThree(s => s.gl);
   const holo = useStage('holo');
   const still = useMemo(prefersReducedMotion, []);
   const body = useRef();
   const amount = useRef(0); // 0 real .. 1 hologram
-  const gaze = useRef({ yaw: 0, pitch: 0, x: 0, y: 0, seen: 0 });
+  const resting = useRef(0); // 0 typing .. 1 sitting back
+  const gaze = useRef({ yaw: 0, pitch: 0 });
   const tmp = useMemo(
     () => ({
       head: new THREE.Vector3(),
       hips: new THREE.Vector3(),
       to: new THREE.Vector3(),
-      ray: new THREE.Raycaster(),
-      ndc: new THREE.Vector2(),
       q: new THREE.Quaternion(),
       p: new THREE.Quaternion(),
       e: new THREE.Quaternion(),
@@ -156,40 +158,23 @@ const Character = () => {
     []
   );
 
-  // the window, not the canvas: he should keep watching while the cursor is on
-  // a button or the nav
-  useEffect(() => {
-    const onMove = e => {
-      const r = gl.domElement.getBoundingClientRect();
-      gaze.current.x = ((e.clientX - r.left) / r.width) * 2 - 1;
-      gaze.current.y = 1 - ((e.clientY - r.top) / r.height) * 2;
-      gaze.current.seen = performance.now();
-    };
-    window.addEventListener('pointermove', onMove, { passive: true });
-    return () => window.removeEventListener('pointermove', onMove);
-  }, [gl]);
-
   const look = (camera, dt) => {
     const g = gaze.current;
     const stage = getStage();
     const [neck, head] = bones.turn;
     head.bone.getWorldPosition(tmp.head);
 
-    // you, if you are reaching for his monitor or holding his phone;
-    // otherwise wherever the cursor points, a little way in front of the lens
-    // or the robot, while it is showing off
+    // you, if you are reaching for his monitor or holding his phone; the robot,
+    // while it is showing off; otherwise his work
     const you = stage.screenHover || stage.phone;
-    const caught = nano.notice && performance.now() < nano.notice.until;
+    const caught = !nano.helping && nano.notice && performance.now() < nano.notice.until;
     if (you) tmp.to.copy(camera.position);
-    else if (nano.touring) tmp.to.setFromMatrixPosition(nano.body);
+    else if (nano.helping) {
+      // now it, now what it does up there
+      if ((performance.now() / 1000) % 5.4 < 3.1) tmp.to.setFromMatrixPosition(nano.body).y += 0.5;
+      else tmp.to.copy(SCREEN);
+    } else if (nano.touring) tmp.to.setFromMatrixPosition(nano.body);
     else if (caught) tmp.to.copy(nano.notice.at);
-    else {
-      tmp.ray.setFromCamera(tmp.ndc.set(g.x, g.y), camera);
-      tmp.to
-        .copy(tmp.ray.ray.direction)
-        .multiplyScalar(camera.position.distanceTo(tmp.head) * 0.55)
-        .add(tmp.ray.ray.origin);
-    }
     tmp.to.sub(tmp.head);
 
     // he faces +Z. Past his shoulder a neck gives up and returns to work,
@@ -197,12 +182,13 @@ const Character = () => {
     let yaw = Math.atan2(tmp.to.x, tmp.to.z);
     let pitch = Math.atan2(tmp.to.y, Math.hypot(tmp.to.x, tmp.to.z));
     const behind = smoothstep(Math.abs(yaw), 1.7, 2.6);
-    const idle =
-      you
-        ? 1
-        : (1 - behind) * (nano.touring || caught || performance.now() - g.seen < 6000 ? 1 : 0);
-    yaw = clamp(yaw, -1.15, 1.15) * idle;
-    pitch = clamp(pitch, -0.35, 0.5) * idle;
+    const some = nano.touring || nano.helping || caught;
+    const much = you ? 1 : some ? 1 - behind : 0;
+    yaw = clamp(yaw, -1.15, 1.15) * much;
+    pitch = clamp(pitch, nano.helping ? -0.6 : -0.35, 0.5) * much;
+    // thanks: two slow nods
+    const nod = (performance.now() - nano.thanked) / 1500;
+    if (nod < 1) pitch -= Math.sin(nod * Math.PI) * (0.12 + 0.2 * Math.sin(nod * 13));
     g.yaw = damp(g.yaw, yaw, 4.5, dt);
     g.pitch = damp(g.pitch, pitch, 4.5, dt);
 
@@ -229,7 +215,12 @@ const Character = () => {
   useFrame(({ camera }, delta) => {
     if (paint.room <= 0) return;
     const dt = Math.min(delta, 1 / 20);
-    if (!still) look(camera, dt);
+    if (!still) {
+      const step = dt / (nano.helping ? 1.5 : 1.2);
+      resting.current = clamp(resting.current + (nano.helping ? step : -step), 0, 1);
+      bones.think(smoothstep(resting.current, 0, 1), performance.now() / 1000);
+      look(camera, dt);
+    }
 
     bones.hips.getWorldPosition(tmp.hips);
     const { head, hips } = tmp;
@@ -279,7 +270,7 @@ const Character = () => {
         visible={false}
         onClick={e => {
           // seen from behind, his monitor is on the far side of him
-          if (e.delta > 6 || !CLOCK.done || getStage().phone || onScreen(e))
+          if (e.delta > 6 || !CLOCK.done || getStage().phone || getStage().laptop || onScreen(e))
             return;
           e.stopPropagation();
           (holo ? sounds.scan : sounds.unscan)(1.5);

@@ -1,7 +1,8 @@
 /*
   What the robot gets up to in the room once it has landed: it wanders about the
-  desk, reads over his shoulder, naps on the laptop, pushes the globe off the
-  cabinet and borrows his phone.
+  desk, reads over his shoulder, takes over his mouse, naps on the laptop, pushes the globe off the
+  cabinet (and gets it back, if told to) and borrows his phone. The visitor can
+  also pick it up and put it down somewhere else (hold.js).
 
   Every one of these is a script: a generator that gives up control once a frame
   and gets the seconds since the last one back. It reads from top to bottom, and
@@ -11,10 +12,12 @@
   `me` is the robot as Robot.jsx keeps it: { pos, yaw }, plus what is set here.
 */
 import * as THREE from 'three';
-import { getStage, phoneProp } from '../../utils/stage';
+import { getStage, mouseProp as mouse, phoneProp } from '../../utils/stage';
 import { sounds } from '../../utils/sound';
+import { FLOOR, below, carried, open, over } from './hold';
 import { land, play } from './mascot';
 import { nano } from './nano';
+import { say } from './speech';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -29,6 +32,7 @@ const PLACES = {
   lounge: [1.85, DESK, 3.55], // room to sit down
   alley: [-1.97, DESK, 2.95], // between the monitor and the paper tray
   pad: [-1.62, DESK, 2.42],
+  mouse: [-1.5, DESK, 1.5], // beside it, where his hand would come from
   laptop: [-2.232, LAPTOP, 1.893],
   gap: [1.62, DESK, 2.78], // between the monitor and the cable hole
   watch: [1.1, DESK, 2.48],
@@ -40,7 +44,7 @@ const PLACES = {
   globe: [2.11, CABINET, 0.745],
 };
 const PATHS =
-  'left-back back-right right-lounge lounge-outer lounge-gap left-alley alley-pad pad-laptop right-gap gap-watch gap-phone watch-phone outer-side side-brink brink-cabinet cabinet-globe';
+  'left-back back-right right-lounge lounge-outer lounge-gap left-alley alley-pad pad-laptop pad-mouse right-gap gap-watch gap-phone watch-phone outer-side side-brink brink-cabinet cabinet-globe';
 const places = Object.fromEntries(
   Object.entries(PLACES).map(([name, at]) => [name, new THREE.Vector3(...at)])
 );
@@ -73,6 +77,7 @@ const ACTS = {
   shove: { at: 'globe', side: [0.95, -0.3] },
   text: { at: 'phone', side: [0.8, 0.6] },
   watch: { at: 'watch', side: [0.6, -0.8] },
+  help: { at: 'pad', near: [mouse.home.x, DESK, mouse.home.z], side: [-0.65, -0.75] },
   nap: { at: 'laptop', side: [-0.2, -0.98] },
   wander: { at: 'back', side: [0, 1] },
 };
@@ -81,6 +86,7 @@ const PACE = 0.85; // units a second
 const STEP = 0.36; // that its legs reach
 const SCREEN = new THREE.Vector3(-0.19, 3.81, 3.03);
 const HIS_FACE = new THREE.Vector3(0, 4.55, 0.1);
+const BEHIND = 0.5; // from the middle of the mouse to its own, pushing it
 const ON_LAPTOP = 0.82; // lying along it, face to the open side
 /* the phone in its hands, in the frame of its body: glass towards its face */
 const HAND = {
@@ -94,11 +100,18 @@ const HAND = {
   ),
 };
 
+/* and the globe, held in both arms */
+const HUG = new THREE.Vector3(0, 0.1, 0.44);
+/* the way round the desk in the air, clear of it, the monitor and him */
+const LAP = { x: -0.2, z: 1.6, rx: 4.5, rz: 4.1 };
+const lapAngle = v => Math.atan2((v.x - LAP.x) / LAP.rx, (v.z - LAP.z) / LAP.rz);
+
 const shortest = a => Math.atan2(Math.sin(a), Math.cos(a));
 const any = list => list[(Math.random() * list.length) | 0];
 
 /* `globe()` is the one from globe.js, or null; `controls()` the camera's. */
-export function createLife({ me, bot, camera, controls, globe }) {
+/* `calm`: it does nothing unless it is asked to */
+export function createLife({ me, bot, camera, controls, globe, calm }) {
   let job = null;
   let name = null;
   let last = null;
@@ -109,6 +122,10 @@ export function createLife({ me, bot, camera, controls, globe }) {
   let grip = 0; // how far the phone is from its holder to its hands
   let poked = false;
   let idle = false;
+  let wanted = false; // told to get the globe
+  let hug = 0; // how far that is into its arms
+  let hugging = false;
+  let shaken = 0;
   const ahead = new THREE.Vector3();
   const hand = new THREE.Vector3();
   const turned = new THREE.Quaternion();
@@ -182,6 +199,7 @@ export function createLife({ me, bot, camera, controls, globe }) {
     sounds.step();
   }
   function* walk(to) {
+    if (!at) yield* rejoin();
     me.form = grip ? 'carry' : 'stand';
     const way = route(at, to);
     // it had set out for somewhere else, or strayed: first back to the path
@@ -201,6 +219,77 @@ export function createLife({ me, bot, camera, controls, globe }) {
     me.gaze = null;
   }
   const you = () => towardsYaw(camera.position);
+  const level = v => Math.abs(v.y - me.pos.y) < 0.2;
+  /* wherever it is: the nearest place it knows how to go on from */
+  const nearby = () =>
+    Object.keys(places)
+      .filter(n => level(places[n]) && open(me.pos, places[n]))
+      .sort((a, b) => places[a].distanceTo(me.pos) - places[b].distanceTo(me.pos))[0];
+  const closest = () =>
+    Object.keys(places)
+      .filter(n => n !== 'laptop' && n !== 'globe')
+      .sort((a, b) => places[a].distanceTo(me.pos) - places[b].distanceTo(me.pos))[0];
+
+  /* through the air and round the desk, on its jets */
+  function* fly(to, form = 'fly') {
+    const from = me.pos.clone();
+    const cruise = Math.max(3.7, from.y + 0.9, to.y + 0.9);
+    const points = [from, from.clone().setY(Math.min(cruise, from.y + 0.8))];
+    const a0 = lapAngle(from);
+    const turn = shortest(lapAngle(to) - a0);
+    const steps = Math.max(1, Math.round(Math.abs(turn) / 0.5));
+    // straight over if it is close by and nothing is in the way
+    if (from.distanceTo(to) > 1.6 || Math.abs(turn) > 0.5)
+      for (let i = 0; i <= steps; i++) {
+        const a = a0 + (turn * i) / steps;
+        points.push(new THREE.Vector3(LAP.x + Math.sin(a) * LAP.rx, cruise, LAP.z + Math.cos(a) * LAP.rz));
+      }
+    points.push(to.clone().setY(to.y + 0.75), to.clone());
+    const path = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+    const takes = clamp(path.getLength() / 3.1, 1.4, 5.5);
+    bot.now.sink = 1.8;
+    yield* wait(0.2);
+    busy = true;
+    sounds.leap();
+    me.form = form;
+    me.gaze = null;
+    const way = new THREE.Vector3();
+    for (let t = 0; t < 1; ) {
+      const dt = yield;
+      t = Math.min(1, t + dt / takes);
+      const k = lerp(t, t * t * (3 - 2 * t), 0.9);
+      path.getPointAt(k, me.pos);
+      path.getTangentAt(k, way);
+      if (Math.hypot(way.x, way.z) > 0.3)
+        me.yaw += shortest(Math.atan2(way.x, way.z) - me.yaw) * (1 - Math.exp(-5 * dt));
+      me.floor = below(me.pos.x, me.pos.y, me.pos.z, false).y;
+      if (k > 0.93 && form === 'fly') me.form = 'stand';
+      me.jet = k < 0.97 ? 0.85 : 0.4;
+      me.trail = k < 0.93;
+    }
+    me.trail = false;
+    me.jet = 0;
+    me.pos.copy(to);
+    me.floor = to.y;
+    busy = false;
+    land(bot);
+    sounds.plop(0.3);
+  }
+  /* back to a place it knows, however it got here */
+  function* rejoin() {
+    if (at) return;
+    const n = nearby();
+    if (n) yield* stroll(places[n], false);
+    else {
+      const to = closest();
+      if (me.pos.y < 1) {
+        say('climb');
+        yield* fly(places[to]);
+      } else yield* leap(places[to]);
+    }
+    at = n ?? closest();
+    towards = null;
+  }
   function* act(what, seconds) {
     play(bot, what);
     yield* wait(seconds);
@@ -231,7 +320,10 @@ export function createLife({ me, bot, camera, controls, globe }) {
       } else {
         me.form = 'stand';
         yield* wait(0.8);
-        if (pose === 'lie') yield* act('stretch', 2.2);
+        if (pose === 'lie') {
+          say('stretch');
+          yield* act('stretch', 2.2);
+        }
       }
       at = by;
       if (Math.abs(places[by].y - me.pos.y) > 0.15) yield* leap(places[by]);
@@ -248,6 +340,7 @@ export function createLife({ me, bot, camera, controls, globe }) {
       yield* turnTo(you());
       yield* wait(0.5);
       const what = any(['wave', 'dance', 'hop', 'stretch']);
+      say(what);
       yield* act(what, 3);
       yield* wait(0.8);
     },
@@ -267,14 +360,18 @@ export function createLife({ me, bot, camera, controls, globe }) {
           t += yield;
         }
       };
+      say('watch');
       yield* read(3.4);
+      say('puzzle');
       yield* act('puzzle', 2.4);
       yield* read(2);
+      say('point');
       yield* act('point', 2.1);
       // so? he looks back
       me.gaze = HIS_FACE;
       nano.notice = { at: hand.copy(me.pos).setY(me.pos.y + 0.9).clone(), until: performance.now() + 2300 };
       yield* wait(1.3);
+      say('told');
       yield* act('nod', 1.5);
       me.gaze = line;
       yield* read(2.6);
@@ -282,9 +379,75 @@ export function createLife({ me, bot, camera, controls, globe }) {
       yield* wait(1);
     },
 
+    /* it can do that for him */
+    *help() {
+      yield* walk('pad');
+      me.gaze = HIS_FACE;
+      yield* turnTo(towardsYaw(HIS_FACE));
+      say('offer');
+      nano.helping = true;
+      yield* act('wave', 2.2);
+      // his hands are out of the way by now
+      yield* walk('mouse');
+      const spot = new THREE.Vector3();
+      const behind = () => spot.set(mouse.home.x + mouse.x, DESK, mouse.home.z + mouse.z - BEHIND);
+      yield* stroll(behind(), true);
+      me.gaze = SCREEN;
+      yield* turnTo(0);
+      me.form = 'steer';
+      yield* wait(0.8);
+      mouse.held = true;
+      const steer = function* (x, z, seconds) {
+        const from = { ...mouse };
+        sounds.slide(seconds);
+        for (let t = 0; t < 1; ) {
+          const dt = yield;
+          t = Math.min(1, t + dt / seconds);
+          const k = t * t * (3 - 2 * t);
+          mouse.x = lerp(from.x, x, k);
+          mouse.z = lerp(from.z, z, k);
+          mouse.yaw = lerp(from.yaw, (x - from.x) * 0.5 * Math.sin(t * Math.PI), k);
+          me.pos.copy(behind());
+          const v = (6 * t * (1 - t) * Math.hypot(x - from.x, z - from.z)) / seconds;
+          me.going = Math.min(0.6, v * 1.6);
+          pace(v, dt);
+        }
+      };
+      say('steer');
+      yield* steer(-0.24, 0.1, 1.3);
+      yield* wait(0.35);
+      yield* steer(0.14, 0.03, 1.5);
+      yield* wait(0.5);
+      say('aim');
+      yield* steer(-0.06, 0.13, 1.2);
+      yield* wait(0.8);
+      say('click');
+      for (let i = 0; i < 2; i++) {
+        bot.now.sink = 1.5;
+        sounds.click();
+        yield* wait(0.24);
+      }
+      yield* wait(1);
+      yield* steer(0, 0, 1);
+      mouse.held = false;
+      me.form = 'stand';
+      me.gaze = HIS_FACE;
+      yield* wait(0.5);
+      yield* turnTo(towardsYaw(HIS_FACE));
+      say('helped');
+      nano.thanked = performance.now() + 700;
+      yield* act('dust', 1.6);
+      // and from under his hands before they come back
+      yield* walk('pad');
+      nano.helping = false;
+      yield* turnTo(you());
+      yield* wait(1.2);
+    },
+
     /* a cat, on the warmest thing there is */
     *nap() {
       yield* walk('laptop');
+      say('nap');
       // round and round before it lies down
       const from = me.yaw;
       const total = shortest(ON_LAPTOP - from) + Math.PI * 2;
@@ -320,9 +483,11 @@ export function createLife({ me, bot, camera, controls, globe }) {
         }
       }
       me.asleep = false;
+      if (poked) say('woken');
       yield* wait(poked ? 0.5 : 1.2);
       me.form = 'stand';
       yield* wait(0.7);
+      if (!poked) say('rested');
       yield* poked ? act('puzzle', 2.4) : act('stretch', 2.6);
     },
 
@@ -332,6 +497,7 @@ export function createLife({ me, bot, camera, controls, globe }) {
       yield* walk('globe');
       me.gaze = it.at;
       yield* turnTo(Math.PI / 2);
+      say('shove');
       yield* wait(1);
       me.gaze = null;
       yield* wait(0.9);
@@ -354,6 +520,7 @@ export function createLife({ me, bot, camera, controls, globe }) {
       yield* wait(0.25);
       // is anyone looking?
       me.gaze = null;
+      say('sneak');
       yield* wait(1.1);
       yield* nudge(0.26, 0.6);
       yield* wait(0.2);
@@ -372,10 +539,13 @@ export function createLife({ me, bot, camera, controls, globe }) {
         me.going = 0.4;
         pace(0.4, dt);
       }
-      yield* wait(1.9);
+      yield* wait(0.5);
+      say('oops');
+      yield* wait(1.4);
       me.form = 'stand';
       me.gaze = null;
       yield* turnTo(clamp(shortest(you() - Math.PI / 2), -1.2, 1.2) + Math.PI / 2);
+      say('shrug');
       yield* act('shrug', 1.9);
       yield* wait(0.4);
     },
@@ -386,6 +556,7 @@ export function createLife({ me, bot, camera, controls, globe }) {
       yield* walk('phone');
       me.gaze = phone.position;
       yield* turnTo(towardsYaw(phoneProp.rest.pos));
+      say('borrow');
       yield* wait(0.4);
       me.form = 'push';
       yield* wait(0.45);
@@ -413,9 +584,11 @@ export function createLife({ me, bot, camera, controls, globe }) {
           }
         }
       };
+      say('type');
       yield* type(4);
       me.gaze = null;
       yield* wait(0.6);
+      say('reply');
       yield* act('nod', 1.4);
       yield* type(4.5);
       yield* wait(0.5);
@@ -437,6 +610,7 @@ export function createLife({ me, bot, camera, controls, globe }) {
         me.form = 'stand';
         yield* wait(0.5);
       }
+      yield* rejoin();
       me.gaze = phoneProp.group.position;
       yield* wait(1.4);
       // the words about the app are where it stands
@@ -453,6 +627,239 @@ export function createLife({ me, bot, camera, controls, globe }) {
       yield* turnTo(-Math.PI / 2 - 0.35);
       while (getStage().monitor) yield;
     },
+
+    /* the visitor wants to see the laptop, and it is in the way */
+    *excuse() {
+      say('excuse');
+      // over the top: on foot it would cross the picture
+      yield* fly(places.back);
+      at = 'back';
+      towards = null;
+      me.gaze = null;
+      yield* turnTo(you());
+      while (getStage().laptop) yield;
+      yield* wait(0.6);
+    },
+
+    /* in your hand, until you let go; and what becomes of it then */
+    *held() {
+      busy = true;
+      shaken = 0;
+      me.form = 'held';
+      me.jet = 0;
+      me.gaze = null;
+      bot.now.act = null;
+      const v = new THREE.Vector3();
+      const to = new THREE.Vector3();
+      const was = new THREE.Vector3();
+      let line = 0.25;
+      let said = 0;
+      const heading = new THREE.Vector3();
+      while (me.grabbed) {
+        const dt = yield;
+        const up = !!globe()?.up;
+        carried(me.ray(), me.pos, camera, up, to);
+        // up before it goes sideways, over whatever is in between
+        const wall = Math.max(over(me.pos.x, me.pos.z), over(to.x, to.z), over((me.pos.x + to.x) / 2, (me.pos.z + to.z) / 2));
+        const high = Math.max(to.y, wall);
+        const go = me.pos.y < wall - 0.5 ? 0.25 : 1;
+        was.copy(me.pos);
+        me.pos.x = damp(me.pos.x, to.x, 10 * go, dt);
+        me.pos.z = damp(me.pos.z, to.z, 10 * go, dt);
+        me.pos.y = damp(me.pos.y, high, 12, dt);
+        was.subVectors(me.pos, was).divideScalar(Math.max(dt, 1e-3));
+        // every change of mind counts
+        shaken = Math.max(0, shaken - dt * 0.25);
+        if (was.length() > 2 && was.dot(heading) <= 0) {
+          if (heading.lengthSq()) shaken = Math.min(1.7, shaken + 0.34);
+          heading.copy(was);
+        }
+        v.lerp(was, 1 - Math.exp(-12 * dt));
+        me.speed.copy(v);
+        me.yaw += shortest(you() - me.yaw) * (1 - Math.exp(-4 * dt));
+        me.floor = below(me.pos.x, me.pos.y, me.pos.z, up).y;
+        me.kick = damp(me.kick, 0.4 + 0.6 * clamp(v.length() / 3, 0, 1), 4, dt);
+        me.wide = damp(me.wide, 1, 6, dt);
+        line -= dt;
+        if (line < 0) {
+          const next = shaken > 1 ? 'shaken' : me.pos.y > 4.4 ? 'high' : 'held';
+          line = 1;
+          if (said < 4 && next !== said) {
+            say(next);
+            line = 3.5;
+          }
+          said = next === 'held' ? 4 : next; // that one once
+        }
+      }
+
+      /* down: it falls, and if it is far it has jets for that */
+      const up = !!globe()?.up;
+      const spot = below(
+        me.pos.x + clamp(v.x, -4, 4) * 0.16, me.pos.y, me.pos.z + clamp(v.z, -4, 4) * 0.16, up
+      );
+      const drop = me.pos.y - spot.y;
+      const jets = drop > 1.3;
+      const force = clamp(drop / 1.3, 0.25, 1);
+      me.form = 'fall';
+      let fall = Math.min(0, v.y);
+      if (jets) {
+        say('jets');
+        sounds.jet(0.5 + drop * 0.35);
+      }
+      for (let t = 0; me.pos.y > spot.y; ) {
+        const dt = yield;
+        t += dt;
+        fall -= 10 * dt;
+        const left = me.pos.y - spot.y;
+        if (jets && t > 0.18) {
+          fall = damp(fall, -(0.35 + 1.5 * left), 9, dt);
+          me.jet = 0.6 + 0.4 * clamp(left, 0, 1);
+          me.trail = left > 0.4;
+        }
+        me.pos.y = Math.max(spot.y, me.pos.y + fall * dt);
+        me.pos.x = damp(me.pos.x, spot.x, 9, dt);
+        me.pos.z = damp(me.pos.z, spot.z, 9, dt);
+        me.kick = damp(me.kick, jets ? 0.2 : 0.8, 6, dt);
+        me.floor = spot.y;
+        if (left < 0.25) me.form = 'stand';
+      }
+      me.trail = false;
+      me.jet = 0;
+      me.pos.set(spot.x, spot.y, spot.z);
+      bot.now.sink = 1.4 + 2.2 * force;
+      sounds.plop(jets ? 0.3 : force);
+      me.landed();
+      me.form = spot.on === 'monitor' ? 'sit' : 'stand';
+      for (let t = 0; t < 0.45; t += yield) {
+        me.kick = damp(me.kick, 0, 9, 1 / 60);
+        me.wide = damp(me.wide, 0, 6, 1 / 60);
+      }
+      me.kick = me.wide = 0;
+      at = towards = null;
+      busy = false;
+
+      if (shaken > 0.9) {
+        say('dizzy');
+        yield* act('dizzy', 2.8);
+      }
+      const it = globe();
+      if (it?.down && spot.on === 'floor' && me.pos.distanceTo(it.at) < 2.2) {
+        // it knows why it is here
+        me.gaze = it.at;
+        yield* turnTo(towardsYaw(it.at));
+        say('mess');
+        name = 'fetch';
+        yield* act('nod', 1.5);
+        yield* scripts.fetch(false);
+        return;
+      }
+      if (spot.on === 'monitor') {
+        me.edge = true;
+        yield* turnTo(Math.cos(Math.atan2(camera.position.x, camera.position.z)) > 0 ? 0 : Math.PI);
+        say('top');
+        yield* wait(4.5);
+        if (calm) return;
+        me.form = 'stand';
+        me.edge = false;
+        yield* wait(0.6);
+        yield* rejoin();
+        return;
+      }
+      // next to something it likes, it can't help itself
+      const near = calm
+        ? null
+        : Object.entries(ACTS)
+            .filter(
+              ([key]) =>
+                key !== 'wander' && (key !== 'shove' || it?.up) && (key !== 'text' || phoneProp.group)
+            )
+            .map(([key, { at: place, near: by = PLACES[place] }]) => [key, hand.fromArray(by).distanceTo(me.pos)])
+            .filter(([, d]) => d < 0.6)
+            .sort((a, b) => a[1] - b[1])[0]?.[0];
+      if (near) {
+        yield* wait(0.3);
+        last = near;
+        times[near] = (times[near] ?? 0) + 1;
+        yield* rejoin();
+        yield* scripts[near]();
+        return;
+      }
+      yield* turnTo(you());
+      say(spot.on === 'floor' ? 'floor' : 'landed');
+      yield* act(any(['wave', 'dust']), 2.4);
+      yield* wait(0.6);
+    },
+
+    /* told to, or because it knows it should */
+    *fetch(asked = true) {
+      const it = globe();
+      if (!it?.down) return;
+      if (me.form !== 'stand') {
+        me.form = 'stand';
+        yield* wait(0.5);
+      }
+      if (asked) {
+        say('order');
+        me.gaze = null;
+        yield* act('nod', 1.2);
+      }
+      // beside it, where you see them both
+      const eye = Math.atan2(camera.position.x - it.at.x, camera.position.z - it.at.z);
+      const spots = [1.35, -1.35, 0.8, -0.8, 2, -2, 0, Math.PI]
+        .map((a, i) => {
+          const v = new THREE.Vector3(it.at.x + Math.sin(eye + a) * 0.62, FLOOR, it.at.z + Math.cos(eye + a) * 0.62);
+          const real = below(v.x, FLOOR, v.z, false);
+          return { v, off: Math.hypot(real.x - v.x, real.z - v.z) * 9 + i * 0.12 + v.distanceTo(me.pos) * 0.15 };
+        })
+        .sort((a, b) => a.off - b.off);
+      const { v: spot } = spots[0];
+      if (me.pos.y < 1 && open(me.pos, spot)) yield* stroll(spot, true);
+      else yield* fly(spot);
+      at = towards = null;
+      me.gaze = it.at;
+      yield* turnTo(towardsYaw(it.at));
+      me.form = 'stoop';
+      yield* wait(0.75);
+      if (!it.down) return;
+      say('lift');
+      it.take();
+      hug = 0;
+      hugging = true;
+      sounds.clink();
+      const embrace = function* (from, to, seconds) {
+        for (let t = 0; t < 1; ) {
+          t = Math.min(1, t + (yield) / seconds);
+          hug = lerp(from, to, t * t * (3 - 2 * t));
+        }
+      };
+      yield* embrace(0, 0.35, 0.5);
+      me.form = 'haul';
+      yield* embrace(0.35, 1, 0.8);
+      me.gaze = null;
+      yield* wait(0.35);
+      yield* fly(places.globe, 'haul');
+      yield* turnTo(Math.PI / 2);
+      me.gaze = it.home;
+      yield* wait(0.25);
+      // and down again, exactly where it was
+      it.take();
+      hug = 0;
+      hugging = 'home';
+      me.form = 'push';
+      yield* embrace(0, 1, 0.8);
+      hugging = false;
+      it.release();
+      sounds.clink();
+      me.form = 'stand';
+      at = 'globe';
+      yield* wait(0.35);
+      yield* act('dust', 1.5);
+      me.gaze = null;
+      yield* turnTo(clamp(shortest(you() - Math.PI / 2), -1.6, 1.6) + Math.PI / 2);
+      say('placed');
+      yield* act('wave', 2.4);
+      yield* wait(0.8);
+    },
   };
 
   /* what next: something not done lately, that you are in a place to see */
@@ -466,7 +873,7 @@ export function createLife({ me, bot, camera, controls, globe }) {
       if (key === 'shove' && !globe()?.up) continue;
       if (key === 'text' && !phoneProp.group) continue;
       // the camera goes round by itself while the robot is on its way
-      const later = orbit?.autoRotate ? (distance(at, place) / PACE + 4) * 0.105 : 0;
+      const later = orbit?.autoRotate ? (distance(at ?? closest(), place) / PACE + 4) * 0.105 : 0;
       const seen = Math.sin(heading - later) * side[0] + Math.cos(heading - later) * side[1];
       const score = ((1.25 + seen) * (0.55 + Math.random() * 0.45)) / (1 + (times[key] ?? 0) * 0.8);
       if (score > best.score) Object.assign(best, { key, score });
@@ -474,11 +881,23 @@ export function createLife({ me, bot, camera, controls, globe }) {
     return best.key;
   }
 
+  /* whatever happens to it, the globe doesn't stay in the air */
+  function dropGlobe() {
+    if (!hugging) return;
+    const it = globe();
+    hugging = false;
+    it?.release(below(it.at.x, it.at.y, it.at.z, false).y < 1);
+  }
+
   function start(what, detail) {
     // whatever it was doing, its hands are free again
+    nano.helping = mouse.held = false;
     phoneProp.taken = false;
     grip = 0;
-    me.asleep = false;
+    dropGlobe();
+    me.asleep = me.edge = me.trail = false;
+    me.jet = me.kick = me.wide = 0;
+    busy = false;
     name = what;
     if (what in ACTS) {
       last = what;
@@ -499,9 +918,28 @@ export function createLife({ me, bot, camera, controls, globe }) {
       me.floor = me.pos.y;
       start('rise', spot);
     },
+    /* from now on it is in your hand; it lands when me.grabbed is over */
+    grab() {
+      sounds.grab();
+      start('held');
+    },
+    /* sent to pick up the globe */
+    fetch() {
+      if (globe()?.down && name !== 'fetch') wanted = true;
+    },
+    get fetching() {
+      return wanted || hugging || (job && name === 'fetch');
+    },
     stop() {
+      wanted = false;
       if (!job) return;
       job = null;
+      name = null;
+      busy = false;
+      dropGlobe();
+      nano.helping = mouse.held = false;
+      me.edge = me.trail = false;
+      me.kick = me.wide = 0;
       if (phoneProp.taken) phoneProp.taken = false;
       grip = 0;
       me.asleep = false;
@@ -518,15 +956,31 @@ export function createLife({ me, bot, camera, controls, globe }) {
       me.going = me.tap = 0;
       const stage = getStage();
       if (!busy) {
-        if (!job) start(choose());
+        if (wanted && globe()?.down) {
+          wanted = false;
+          start('fetch');
+        } else if (!job && !calm) start(choose());
+        else if (!job) return;
         else if (stage.phone && name !== 'gawk') start('gawk');
         else if (stage.monitor && name !== 'aside' && (at === 'watch' || towards === 'watch'))
           start('aside');
+        else if (stage.laptop && name !== 'excuse' && [at, towards].some(n => n === 'laptop' || n === 'pad'))
+          start('excuse');
       }
-      if (job.next(dt).done) start(choose());
+      if (!job.next(dt).done) return;
+      if (calm) {
+        job = name = null;
+        me.done();
+      } else start(choose());
     },
     /* once the robot has been posed: what it holds goes where its hands are */
     after() {
+      if (hugging === 'home') globe().carry(globe().home, hug);
+      else if (hugging) {
+        const { body } = bot.parts;
+        body.updateWorldMatrix(true, false);
+        globe().carry(hand.copy(HUG).applyMatrix4(body.matrixWorld), hug);
+      }
       const { group, taken } = phoneProp;
       if (!taken || !job) return;
       const { body } = bot.parts;

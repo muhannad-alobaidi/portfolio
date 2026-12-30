@@ -1,7 +1,8 @@
 /*
   The globe on his cabinet, which the robot can't leave alone. It is a mesh of the
   desk model, moved by its own matrix: pushed along the top, over the edge, down
-  to the floor, where it bounces and stays until the room is out of sight.
+  to the floor, where it bounces and stays until the robot is sent to get it or the
+  room is out of sight.
 */
 import * as THREE from 'three';
 
@@ -40,7 +41,8 @@ export function takeGlobe(scene, hit) {
   let tip = 0;
   let turn = 0;
   let tipping = 0;
-  let state = 'up'; // up | falling | down
+  let state = 'up'; // up | falling | down | held
+  const from = { at: new THREE.Vector3(), tip: 0, upright: 0 };
 
   const place = () => {
     // T(at) · R · T(-home) · where it was
@@ -77,6 +79,35 @@ export function takeGlobe(scene, hit) {
       speed.set(0.95, 0.5, 0.06);
       tipping = 3.1;
     },
+    get down() {
+      return state === 'down';
+    },
+    /* by both hands: carry() takes it from where it is now to `to`, upright */
+    take() {
+      state = 'held';
+      from.at.copy(at);
+      from.tip = tip;
+      from.upright = Math.round(tip / (Math.PI * 2)) * Math.PI * 2;
+    },
+    carry(to, k) {
+      at.lerpVectors(from.at, to, k);
+      tip = from.tip + (from.upright - from.tip) * k;
+      place();
+    },
+    /* out of its hands: back in its place if that is right below, or down it goes */
+    release(drop) {
+      if (state !== 'held') return;
+      if (drop) {
+        state = 'falling';
+        speed.set(0.1, 0, 0.1);
+        tipping = 1.2;
+        return;
+      }
+      state = 'up';
+      at.copy(home);
+      tip = turn = 0;
+      place();
+    },
     reset() {
       if (state === 'up' && at.equals(home) && !tip) return;
       state = 'up';
@@ -85,7 +116,7 @@ export function takeGlobe(scene, hit) {
       place();
     },
     step(dt) {
-      if (state === 'down') return;
+      if (state === 'down' || state === 'held') return;
       if (state === 'up') {
         // comes back upright after a nudge
         if (tip <= 0) return;
@@ -121,7 +152,7 @@ export function takeGlobe(scene, hit) {
       place();
     },
     /* leaves the model as it was found */
-    release() {
+    dispose() {
       mesh.matrixAutoUpdate = true;
     },
   };

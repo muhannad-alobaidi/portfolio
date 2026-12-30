@@ -1,43 +1,92 @@
+/* eslint-disable react/prop-types */
 import { useEffect, useState } from 'react';
 import BrainMark from './brain/BrainMark';
+import { setSound, useSound } from '../utils/sound';
 
-// icons are hand-drawn to match the site's thin neon-outline aesthetic
-// (stroke only, no fill) rather than pulling in an icon library for three glyphs
+/* Drawn on one 24 x 24 grid and all 18 or so across. The stroke keeps its width
+   whatever an icon is scaled by. */
+const Icon = ({ children }) => (
+  <svg
+    viewBox="0 0 24 24"
+    className="w-[22px] h-[22px] [&_*]:[vector-effect:non-scaling-stroke] [&_*]:[stroke-width:1.35px]"
+    fill="none"
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {children}
+  </svg>
+);
+
 const SECTIONS = [
   {
     id: 'hero',
-    label: 'Intro',
+    label: 'Home',
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M3 11.5 12 4l9 7.5" />
-        <path d="M5.5 10v9a1 1 0 0 0 1 1H9v-5.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V20h2.5a1 1 0 0 0 1-1v-9" />
-      </svg>
+      <>
+        <path d="M3.5 11 12 3.800l8.5 7.2" />
+        <path d="M5.8 9.300v9.200a1.5 1.5 0 0 0 1.5 1.500h9.400a1.5 1.5 0 0 0 1.5-1.500V9.3" />
+        <path d="M9.8 20v-5.200h4.400V20" />
+      </>
     ),
   },
   {
     id: 'model',
     label: 'Workstation',
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="4.5" width="18" height="12" rx="1.5" />
-        <path d="M9 20h6M12 16.5V20" />
-      </svg>
+      <>
+        <rect x="3.2" y="4.3" width="17.6" height="11.9" rx="1.8" />
+        <path d="M12 16.200v3.500M8.3 19.700h7.4" />
+      </>
     ),
   },
   {
     id: 'brain',
     label: 'Brain',
     icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <g transform="translate(-3 -3) scale(1.25)">
         <BrainMark />
-      </svg>
+      </g>
     ),
   },
 ];
 
-// button diameter + the flex gap between them, in px — the slider below walks
-// in multiples of this instead of measuring the DOM, so the two stay in lockstep
-const STEP = 56;
+// the size of a button, which is also how far the marker has to go
+const STEP = 44;
+
+/* what a button is for, next to it while the cursor or the focus is on it */
+const Tip = ({ children }) => (
+  <span className="hidden md:block absolute right-full mr-3 px-2.5 py-1 rounded-md bg-[#04101a]/90 border border-white/10 text-[12px] leading-none text-[#d6e6ee] whitespace-nowrap pointer-events-none opacity-0 translate-x-1 transition duration-200 group-hover:opacity-100 group-hover:translate-x-0 group-focus-visible:opacity-100 group-focus-visible:translate-x-0">
+    {children}
+  </span>
+);
+
+const BUTTON =
+  'group relative grid place-items-center w-11 h-11 rounded-full outline-none focus-visible:ring-1 focus-visible:ring-neon transition-colors duration-300';
+
+const SoundButton = () => {
+  const on = useSound();
+  return (
+    <button
+      type="button"
+      onClick={() => setSound(!on)}
+      aria-pressed={on}
+      aria-label="Sound"
+      className={`${BUTTON} ${on ? 'text-neon' : 'text-white/50 hover:text-white'}`}
+    >
+      <Icon>
+        <path d="M4 9.700v4.600h3.200l4.6 3.900V5.800L7.2 9.700z" />
+        {on ? (
+          <path d="M15.2 9.300a3.9 3.9 0 0 1 0 5.400M17.9 6.700a7.6 7.6 0 0 1 0 10.6" />
+        ) : (
+          <path d="m15.8 9.8 4.4 4.400M20.2 9.800l-4.4 4.4" />
+        )}
+      </Icon>
+      <Tip>{on ? 'Sound on' : 'Sound off'}</Tip>
+    </button>
+  );
+};
 
 // mirrors the scroll proxy in ScrollExperience (0 = hero, 1 = model, 2 = brain,
 // 3 = hero again) but tracks it independently with a plain scroll listener rather
@@ -68,15 +117,14 @@ const SectionNav = () => {
 
   return (
     <nav
-      aria-label="Section navigation"
+      aria-label="Sections and sound"
       // on a phone it lies flat beside the logo, clear of everything else
-      className="fixed right-3 top-3 px-2 py-1 md:right-6 md:top-1/2 md:-translate-y-1/2 md:px-2.5 md:py-4 z-50 rounded-full bg-[#04101a]/40 backdrop-blur-md border border-neon/15 shadow-lg"
+      className="boot-in fixed right-3 top-3 md:right-6 md:top-1/2 md:-translate-y-1/2 z-50 flex items-center md:flex-col p-1 rounded-full bg-[#04101a]/55 backdrop-blur-md border border-white/10"
     >
-      <div className="relative flex md:flex-col gap-3">
-        {/* single indicator that glides between buttons, rather than each
-            button fading its own highlight in/out */}
+      <div className="relative flex md:flex-col">
+        {/* one marker that glides from button to button */}
         <span
-          className="absolute left-0 top-0 w-11 h-11 rounded-full bg-neon/10 shadow-[0_0_12px_2px_rgba(75,232,255,0.35)] transition-transform duration-400 ease-out pointer-events-none translate-x-(--at) md:translate-x-0 md:translate-y-(--at)"
+          className="absolute left-1 top-1 w-9 h-9 rounded-full bg-neon/12 border border-neon/35 transition-transform duration-500 ease-out pointer-events-none translate-x-(--at) md:translate-x-0 md:translate-y-(--at)"
           style={{ '--at': `${active * STEP}px` }}
         />
         {SECTIONS.map((section, index) => {
@@ -88,15 +136,16 @@ const SectionNav = () => {
               aria-label={section.label}
               aria-current={isActive ? 'true' : undefined}
               onClick={() => goTo(index)}
-              className={`relative flex items-center justify-center w-11 h-11 rounded-full transition-colors duration-300 ${
-                isActive ? 'text-neon' : 'text-white/40 hover:text-white/80'
-              }`}
+              className={`${BUTTON} ${isActive ? 'text-neon' : 'text-white/50 hover:text-white'}`}
             >
-              <span className="relative w-6 h-6">{section.icon}</span>
+              <Icon>{section.icon}</Icon>
+              <Tip>{section.label}</Tip>
             </button>
           );
         })}
       </div>
+      <span className="w-px h-5 mx-1 md:w-5 md:h-px md:mx-0 md:my-1 bg-white/12" />
+      <SoundButton />
     </nav>
   );
 };

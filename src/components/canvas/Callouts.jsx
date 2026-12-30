@@ -3,7 +3,7 @@
   Quiet guides on the things you can touch. A dot settles on the object, a line
   grows out of it, and the words write themselves in, one callout after the
   other. They follow the scene as it turns and leave when their object faces
-  away. The labels are real buttons, so they work by keyboard and on a phone.
+  away or is behind something. The labels are real buttons, so they work by keyboard and on a phone.
 
   <CalloutTracker/> lives in the canvas and projects the anchors; <Callouts/> is
   the DOM. The tracker writes styles straight to the elements, so nothing
@@ -12,10 +12,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getStage, openPhone, phoneProp, screenAction, setStage, useStage } from '../../utils/stage';
+import { getStage, laptopAction, openPhone, phoneProp, screenAction, setStage, useStage } from '../../utils/stage';
 import { sounds } from '../../utils/sound';
 import { prefersReducedMotion } from '../../utils/device';
 import { CLOCK } from './revealMaterial';
+import { visible, watcher } from './sight';
 import { paint } from '../world/page';
 
 const LIST = [
@@ -34,16 +35,23 @@ const LIST = [
     text: 'Temrinak is running on it, try it',
     at: [1.7, 3.08, 2.0],
     lift: 40,
-    seen: c => c.x > -5.5,
     act: openPhone,
+  },
+  {
+    id: 'laptop',
+    title: 'My game',
+    text: 'Two Rivers, a sneak peek',
+    at: [-2.48, 3.39, 2.16],
+    lift: 34,
+    seen: c => (c.x + 2.48) * 0.679 - (c.z - 2.16) * 0.734 > 0.6, // its lid hides the rest
+    act: () => laptopAction.current?.(),
   },
   {
     id: 'me',
     title: 'Me',
     text: 'Tap to see what I am made of',
-    at: null, // his head, from the skeleton
+    at: null, // over his head, from the skeleton: nothing is in front of that
     lift: 88,
-    seen: () => true,
     act: () => {
       sounds.unscan(1.5);
       setStage({ holo: true });
@@ -56,7 +64,7 @@ const NARROW = 640; // px: less than this has room for one at a time
 const TURN = 5; // seconds each, then
 
 /* shared between the two halves: id -> { el, side } */
-const slots = Object.fromEntries(LIST.map(c => [c.id, { el: null, side: 0 }]));
+const slots = Object.fromEntries(LIST.map(c => [c.id, { el: null, side: 0, watch: watcher() }]));
 
 export const CalloutTracker = ({ progress }) => {
   const size = useThree(s => s.size);
@@ -69,7 +77,7 @@ export const CalloutTracker = ({ progress }) => {
     if (paint.room <= 0) return;
     const s = getStage();
     const moving = Math.abs(progress.current - 1) > 0.02;
-    const busy = !CLOCK.done || moving || s.phone || s.monitor || s.holo;
+    const busy = !CLOCK.done || moving || s.phone || s.monitor || s.laptop || s.holo;
     if (CLOCK.done && !moving) clock.current += dt;
     head.current ??= scene.getObjectByProperty('isSkinnedMesh', true)
       ?.skeleton.bones.find(b => /Head(_\d+)?$/.test(b.name));
@@ -86,7 +94,7 @@ export const CalloutTracker = ({ progress }) => {
       } else return;
       const lent = c.id === 'phone' && phoneProp.taken; // to the robot
       const due = clock.current > FIRST + (narrow ? 0 : i * GAP) && (!narrow || i === turn);
-      const on = !busy && !lent && due && c.seen(camera.position);
+      const on = !busy && !lent && due && slot.watch((!c.at || visible(v, camera)) && (c.seen?.(camera.position) ?? true), dt);
       v.project(camera);
       const x = ((v.x + 1) / 2) * size.width;
       const y = ((1 - v.y) / 2) * size.height;

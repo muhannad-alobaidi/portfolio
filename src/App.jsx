@@ -3,15 +3,15 @@ import { BrowserRouter } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import ScrollExperience from './components/ScrollExperience';
 import SectionNav from './components/SectionNav';
-import SoundToggle from './components/SoundToggle';
-import SplashScreen from './components/SplashScreen';
 import { preloadScenes } from './utils/preloadScenes';
+import { leaveBoot } from './utils/boot';
 
 function App() {
   // start warming the workstation chunk + models straight away; the fetches
   // themselves wait for the first renderer (see preloadScenes)
   useEffect(() => {
     preloadScenes();
+    leaveBoot();
   }, []);
 
   return (
@@ -20,9 +20,7 @@ function App() {
         <div className="fixed inset-0 grey-gradient" />
         <Navbar />
         <SectionNav />
-        <SoundToggle />
         <ScrollExperience />
-        <SplashScreen />
       </div>
     </BrowserRouter>
   );
