@@ -14,6 +14,13 @@ import * as THREE from 'three';
 import screenIdleClip from '../assets/screen.mp4';
 import { MUHA_MODEL } from './modelPaths';
 import { extendGLTFLoader } from '../utils/gltfLoader';
+import { patchReveal } from './canvas/revealMaterial';
+import {
+  cameraHome as home,
+  getStage,
+  screenAction,
+  setStage,
+} from '../utils/stage';
 
 const FLY_IN_DURATION = 2.4; // seconds, camera flight toward the screen
 const FLY_BACK_DURATION = 2; // seconds, camera flight back out
@@ -25,7 +32,7 @@ const FLY_BACK_DURATION = 2; // seconds, camera flight back out
 */
 const SCREEN_VIDEO_URL = screenIdleClip;
 // if the clip shows flipped or rotated on the panel, tune these two:
-const VIDEO_FLIP_Y = false;
+const VIDEO_FLIP_Y = true;
 const VIDEO_ROTATION = 0; // radians, e.g. Math.PI / 2
 
 const easeInOutCubic = (t) =>
@@ -85,6 +92,7 @@ export default function Screen(props) {
         side: THREE.FrontSide,
         color: 0xdddddd, // slightly dimmed; brightens on hover
       });
+      patchReveal(mat); // it can arrive mid-reveal
       setVideoMaterial(mat);
     };
     video.addEventListener('canplay', onCanPlay);
@@ -112,7 +120,6 @@ export default function Screen(props) {
   // single in-flight camera animation, advanced from useFrame
   const flight = useRef(null); // { fromPos, toPos, fromLook, toLook, t, duration, onArrive }
   const lookAt = useRef(new Vector3());
-  const home = useRef(null); // camera position/target saved at click time
   const uiWasShown = useRef(false);
   const lastRect = useRef(null);
 
@@ -187,8 +194,10 @@ export default function Screen(props) {
   };
 
   const handleClick = (event) => {
-    event.stopPropagation();
-    if (clicked) return;
+    event?.stopPropagation();
+    if (clicked || getStage().phone) return;
+    // mid-scroll the camera belongs to CameraRig
+    if (controls && !controls.enabled) return;
 
     const mesh = screenRef.current;
 
@@ -249,6 +258,14 @@ export default function Screen(props) {
     );
   };
 
+  // the callout beside the monitor opens it too
+  useEffect(() => {
+    screenAction.current = handleClick;
+  });
+  useEffect(() => {
+    setStage({ monitor: clicked });
+  }, [clicked]);
+
   useEffect(() => {
     // the panel sits flush in the monitor body and is invisible from behind;
     // front-side raycasting stops hover/click affordances showing through
@@ -258,6 +275,7 @@ export default function Screen(props) {
 
   useEffect(() => {
     document.body.style.cursor = hover && !clicked ? 'pointer' : 'auto';
+    setStage({ screenHover: hover && !clicked });
   }, [hover, clicked]);
 
   useEffect(() => {
@@ -288,6 +306,11 @@ export default function Screen(props) {
     setHover(false);
     if (videoRef.current) videoRef.current.play().catch(() => {});
     setMaterial(videoMaterial || original);
+    // closed in favour of the phone: it takes the camera from here
+    if (getStage().phone) {
+      setClicked(false);
+      return;
+    }
     startFlight(home.current.pos, home.current.look, FLY_BACK_DURATION, () => {
       if (controls) {
         controls.enabled = true;
@@ -299,6 +322,11 @@ export default function Screen(props) {
   }, [showUI]);
 
   useFrame((_, delta) => {
+    // the phone was picked up while we were still flying home
+    if (flight.current && getStage().phone) {
+      flight.current = null;
+      setClicked(false);
+    }
     const f = flight.current;
     if (f) {
       f.t = Math.min(1, f.t + Math.min(delta, 0.05) / f.duration);

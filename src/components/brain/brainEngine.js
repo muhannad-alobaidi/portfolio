@@ -1,4 +1,5 @@
 import { maxDpr } from '../../utils/device';
+import { band } from '../../utils/sceneTransition';
 
 /*
   Neural-core renderer, ported from the Jarvis HUD and stripped of the live
@@ -55,21 +56,6 @@ function octahedron() {
     [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
   ];
 }
-// frequency-2 geodesic sphere: icosahedron vertices + normalized edge
-// midpoints — a fine 42-vertex / 120-edge web for the root core
-function geodesic() {
-  const base = icosahedron();
-  const verts = base.slice();
-  for (const [i, j] of edgesFor(base)) {
-    verts.push([
-      (base[i][0] + base[j][0]) / 2,
-      (base[i][1] + base[j][1]) / 2,
-      (base[i][2] + base[j][2]) / 2,
-    ]);
-  }
-  return normalize(verts);
-}
-
 function rot3(p, ax, ay, az) {
   let [x, y, z] = p;
   let c = Math.cos(ax),
@@ -167,6 +153,9 @@ export function createBrain(canvas, opts = {}) {
   const AMBER = opts.accent || '255,195,107';
   const onHover = opts.onHover || (() => {});
   const onFocusChange = opts.onFocusChange || (() => {});
+  // each frame while a node is open: where the way back is on its line, in css px,
+  // and which way the brain lies from there
+  const onBackMove = opts.onBackMove || (() => {});
   const onActivate = opts.onActivate || (() => {});
   // fired whenever the brain leaves / returns to the main view (covers the
   // flight transitions too) so the host can lock page scroll while engaged
@@ -175,6 +164,12 @@ export function createBrain(canvas, opts = {}) {
   // when provided, glyph nodes (particleIcon) are rendered by an external
   // GPU particle overlay; the engine just streams anchors into this ref
   const glyphTracker = opts.glyphTracker || null;
+  // likewise the brain in the middle (TwinBrain.jsx): where it is, how it is
+  // turned and what is awake in it
+  const coreTracker = opts.coreTracker || null;
+  // scroll position, 0..3. You arrive from far away and leave straight through
+  const progress = opts.progress || { current: 2 };
+  let travel = 1;
 
   let DPR = maxDpr(2);
   let W = 0, H = 0, CW = 0, CH = 0;
@@ -199,6 +194,7 @@ export function createBrain(canvas, opts = {}) {
   let animDur = 1200;
   let camC = [0, 0]; // camera center, device px in main-graph space
   let camZ = 1;
+  let backAt = 0; // where the way back sits on its line
 
   // ---------- activity ----------
   let activity = 0.12;
@@ -206,11 +202,13 @@ export function createBrain(canvas, opts = {}) {
   const synapses = [];
   const ripples = [];
   const pulses = [];
-  const axons = [];
+
+  // nodes that belong to the current answer: { main: Set, leaf: Map(i -> Set) }
+  let lit = { main: new Set(), leaf: new Map() };
 
   // ---------- interaction ----------
   let mouseX = -1e4, mouseY = -1e4;
-  let hoverN = null, hoverCore = false;
+  let hoverN = null, hoverCore = false, hoverSide = 0;
   let dragging = false, dragMoved = 0, lastMX = 0, lastMY = 0;
   let uRX = 0, uRY = 0, vRX = 0, vRY = 0;
   let armedTapN = -1; // touch: first tap previews the card, second activates
@@ -228,23 +226,6 @@ export function createBrain(canvas, opts = {}) {
     { R: 131, tiltX: 1.95, tiltY: 1.2, speed: 0.00018 },
   ];
   const RING_SEG = 64;
-
-  // root-view-only embellishments
-  const GEO_SHELL = {
-    verts: geodesic(),
-    R: 136,
-    sx: 0.00007,
-    sy: -0.00011,
-    sz: 0.00004,
-    alpha: 0.32,
-    width: 0.75,
-    dots: false,
-  };
-  GEO_SHELL.edges = edgesFor(GEO_SHELL.verts, 1.13);
-  const ROOT_RINGS = [
-    { R: 147, tiltX: 0.2, tiltY: 2.2, speed: -0.00034 },
-    { R: 159, tiltX: 2.7, tiltY: 0.35, speed: 0.00012 },
-  ];
 
   const ORBITS = [
     { R: 158, tiltX: 0.9, tiltY: 0.3, speed: 0.0003 },
@@ -361,6 +342,57 @@ export function createBrain(canvas, opts = {}) {
       ? subFrame(focusIdx, performance.now())
       : mainFrame();
   }
+  /* The line from an open node back to the brain, u = 0..1 along it, in css px */
+  function onLine(u, t) {
+    const f = mainFrame();
+    const [x, y] = ringPos(focusIdx, mainNodes.length, t, f);
+    const a = 1 - u;
+    const mid = [(x + f.x) / 2, (y + f.y) / 2 + 30 * DPR * f.s];
+    return [
+      (a * a * x + 2 * a * u * mid[0] + u * u * f.x) / DPR,
+      (a * a * y + 2 * a * u * mid[1] + u * u * f.y) / DPR,
+    ];
+  }
+  /* Where on that line the way back has room: clear of the nodes, their labels,
+     the other two buttons and the robot with its bubble, just outside the ring if it can */
+  function roomOnLine(t, others) {
+    const w = W / DPR;
+    const h = H / DPR;
+    const f = subFrame(focusIdx, t);
+    const { nodes } = subOf(focusIdx);
+    const taken = others.map(([x, y]) => [x - 80, x + 80, y - 18, y + 18]);
+    taken.push(w > 900 ? [0, 312, h - 200, h] : [0, w, h - 98, h]);
+    nodes.forEach((node, i) => {
+      const [x, y] = ringPos(i, nodes.length, t, f).map(v => v / DPR);
+      const icon = node.particleIcon ? 62 : 12;
+      const half = Math.max(icon, node.label.length * 4.2);
+      taken.push([x - half, x + half, y - icon - 24, y + icon]);
+    });
+    const ideal = Math.min(w, h) * 0.36 + 90;
+    let best = 0;
+    let most = -Infinity;
+    for (let u = 0.005; u < 1; u += 0.005) {
+      const [x, y] = onLine(u, t);
+      if (x < 30 || x > w - (w > 900 ? 126 : 30) || y < (w > 900 ? 52 : 92) || y > h - 30) break;
+      const room = Math.min(
+        ...taken.map(([l, r, top, bottom]) =>
+          Math.hypot(
+            Math.max(l - x - 22, 0, x - 22 - r),
+            Math.max(top - y - 22, 0, y - 22 - bottom)
+          )
+        )
+      );
+      const away = Math.hypot(x - w / 2, y - h / 2);
+      const score =
+        Math.min(room, 40) * 6 - Math.abs(away - ideal) - (room < 10 ? 1000 : 0);
+      if (score > most) {
+        most = score;
+        best = u;
+      }
+    }
+    return best;
+  }
+
   function emitFocus() {
     if (mode !== 'focus' || focusIdx < 0) {
       onFocusChange(null);
@@ -380,17 +412,23 @@ export function createBrain(canvas, opts = {}) {
         Math.min(W, H) * 0.36 * Math.hypot(1.18 * u[0], 0.82 * u[1]);
       const R = ringR + 130 * DPR;
       // clamp inside the viewport with a margin
-      const px = Math.max(80, Math.min(W / DPR - 80, (CW + u[0] * R) / DPR));
-      const py = Math.max(100, Math.min(H / DPR - 56, (CH + u[1] * R) / DPR));
-      return [px, py];
+      const w = W / DPR;
+      const h = H / DPR;
+      const px = Math.max(80, Math.min(w - 80, (CW + u[0] * R) / DPR));
+      const py = Math.max(100, Math.min(h - 56, (CH + u[1] * R) / DPR));
+      // clear of the question box in the bottom left corner
+      return w > 900
+        ? [py > h * 0.4 ? Math.max(px, 560) : px, py]
+        : [px, Math.min(py, h - 110)];
     };
     const dirTo = j => {
       const Wj = nodeAnchor(j, n, t);
       return [Wj[0] - Wi[0], Wj[1] - Wi[1]];
     };
-    const back = place([-Wi[0], -Wi[1]]);
     const prev = place(dirTo(prevIdx));
     const next = place(dirTo(nextIdx));
+    backAt = roomOnLine(t, [prev, next]);
+    const back = onLine(backAt, t);
     onFocusChange({
       index: focusIdx,
       label: mainNodes[focusIdx].label,
@@ -520,8 +558,7 @@ export function createBrain(canvas, opts = {}) {
         mainNodes.forEach((_, n) =>
           pulses.push({ n, t: 0, out: true, speed: 0.01 + Math.random() * 0.006 })
         );
-        const f = mainFrame();
-        ripples.push({ x: f.x, y: f.y, r: 20 * DPR, max: 230 * DPR, a: 1 });
+        if (coreTracker) coreTracker.current.kick = true;
         excite(0.3);
       }
     }
@@ -544,14 +581,12 @@ export function createBrain(canvas, opts = {}) {
   canvas.addEventListener('pointercancel', onPointerCancel);
 
   // ---------- drawing ----------
-  function drawCore3D(t, f, alpha, isRoot) {
+  function drawCore3D(t, f, alpha) {
     if (alpha <= 0.01) return;
     const beat = Math.sin(phase / 420);
-    const breath = (1 + (0.035 + 0.11 * activity) * beat) * (isRoot ? 1.3 : 1);
-
+    const breath = 1 + (0.035 + 0.11 * activity) * beat;
     cx.lineCap = 'round';
-    const ringSet = isRoot ? RINGS.concat(ROOT_RINGS) : RINGS;
-    for (const r of ringSet) {
+    for (const r of RINGS) {
       const spin = phase * r.speed;
       let prev = null;
       for (let i = 0; i <= RING_SEG; i++) {
@@ -574,35 +609,17 @@ export function createBrain(canvas, opts = {}) {
         }
         prev = [sx2, sy2];
       }
-      if (isRoot) {
-        // bright beads travelling each ring
-        for (let k = 0; k < 2; k++) {
-          const a = spin * 36 + (k * Math.PI) + Math.sin(t / 2300 + k) * 0.3;
-          const p = rot3(
-            [Math.cos(a), Math.sin(a), 0],
-            r.tiltX + uRX,
-            r.tiltY + spin + uRY,
-            spin * 0.7
-          );
-          const [bx, by, bz] = project(p, r.R * breath, f);
-          const depth = (bz + 1) / 2;
-          cx.fillStyle = `rgba(255,255,255,${(0.35 + 0.6 * depth) * alpha})`;
-          cx.shadowColor = `rgba(${CYAN},0.9)`;
-          cx.shadowBlur = 10 * DPR * depth;
-          cx.beginPath();
-          cx.arc(bx, by, (0.9 + 1.3 * depth) * DPR, 0, 7);
-          cx.fill();
-          cx.shadowBlur = 0;
-        }
-      }
     }
 
-    const shellSet = isRoot ? SHELLS.concat([GEO_SHELL]) : SHELLS;
-    for (const sh of shellSet) {
+    for (const sh of SHELLS) {
       const rx = phase * sh.sx + uRX,
         ry = phase * sh.sy + uRY,
         rz = phase * sh.sz;
-      sh.proj = sh.verts.map(v => project(rot3(v, rx, ry, rz), sh.R * breath, f));
+      sh.proj = sh.verts.map(v => project(
+          rot3(v, rx, ry, rz),
+          sh.R * breath,
+          f
+        ));
       for (const [i, j] of sh.edges) {
         const a = sh.proj[i],
           b = sh.proj[j];
@@ -628,47 +645,13 @@ export function createBrain(canvas, opts = {}) {
       }
     }
 
-    // transient axon filaments weaving the inner shells together (root only)
-    if (isRoot) {
-      if (Math.random() < 0.035 + activity * 0.05) {
-        axons.push({
-          a: Math.floor(Math.random() * SHELLS[1].verts.length),
-          b: Math.floor(Math.random() * SHELLS[0].verts.length),
-          life: 1,
-        });
-      }
-      for (let i = axons.length - 1; i >= 0; i--) {
-        const ax = axons[i];
-        ax.life -= 0.012;
-        if (ax.life <= 0) {
-          axons.splice(i, 1);
-          continue;
-        }
-        const pa = SHELLS[1].proj[ax.a];
-        const pb = SHELLS[0].proj[ax.b];
-        if (!pa || !pb) continue;
-        const fade = Math.sin(ax.life * Math.PI);
-        const g = cx.createLinearGradient(pa[0], pa[1], pb[0], pb[1]);
-        g.addColorStop(0, `rgba(${CYAN},${0.34 * fade * alpha})`);
-        g.addColorStop(1, `rgba(${CYAN},${0.05 * fade * alpha})`);
-        cx.strokeStyle = g;
-        cx.lineWidth = 0.8 * DPR;
-        cx.beginPath();
-        cx.moveTo(pa[0], pa[1]);
-        cx.lineTo(pb[0], pb[1]);
-        cx.stroke();
-      }
-    }
-
     // firing synapses on the shells of this core
     for (let i = synapses.length - 1; i >= 0; i--) {
       const s = synapses[i];
-      if (isRoot) {
-        s.life -= 0.045;
-        if (s.life <= 0) {
-          synapses.splice(i, 1);
-          continue;
-        }
+      s.life -= 0.045;
+      if (s.life <= 0) {
+        synapses.splice(i, 1);
+        continue;
       }
       const sh = SHELLS[s.sh];
       if (!sh.proj) continue;
@@ -697,13 +680,39 @@ export function createBrain(canvas, opts = {}) {
     cx.fill();
     cx.shadowBlur = 0;
 
-    const gr = (120 + 88 * activity) * DPR * Math.max(0.5, Math.min(1.4, f.s)) * (isRoot ? 1.3 : 1);
+    const gr = (120 + 88 * activity) * DPR * Math.max(0.5, Math.min(1.4, f.s));
     const glow = cx.createRadialGradient(f.x, f.y, 0, f.x, f.y, gr);
     const gp = (0.08 + 0.04 * Math.sin(t / 800) + 0.22 * activity) * alpha;
     glow.addColorStop(0, `rgba(${CYAN},${gp})`);
     glow.addColorStop(1, 'transparent');
     cx.fillStyle = glow;
     cx.fillRect(f.x - gr, f.y - gr, gr * 2, gr * 2);
+  }
+
+  // the lines and what runs along them end at the brain, which is behind here
+  function clearCore(f) {
+    const r = Math.min(W, H) * f.s;
+    cx.save();
+    cx.translate(f.x, f.y);
+    cx.scale(0.185, 0.2);
+    const g = cx.createRadialGradient(0, 0, 0, 0, 0, r);
+    g.addColorStop(0.9, '#000');
+    g.addColorStop(1, 'transparent');
+    cx.globalCompositeOperation = 'destination-out';
+    cx.fillStyle = g;
+    cx.fillRect(-r, -r, 2 * r, 2 * r);
+    cx.restore();
+  }
+
+  // names what circles the brain, where there is room for it
+  function drawCaption(f, alpha) {
+    if (W / DPR < 768 || alpha < 0.03) return;
+    cx.font = `500 ${10.5 * DPR}px Consolas, monospace`;
+    cx.textAlign = 'center';
+    cx.letterSpacing = `${2 * DPR}px`;
+    cx.fillStyle = `rgba(${CYAN},${0.6 * alpha})`;
+    cx.fillText('CURRENT BRAIN STATE', f.x, f.y + Math.min(W, H) * 0.232 * f.s);
+    cx.letterSpacing = '0px';
   }
 
   // edges from a graph's core to its nodes
@@ -833,13 +842,13 @@ export function createBrain(canvas, opts = {}) {
   }
 
   // a graph's node ring: dots/clusters, labels
-  function drawNodes(nodes, sub, t, f, alpha, interactive, isRoot) {
+  function drawNodes(nodes, sub, t, f, alpha, interactive, isRoot, glow) {
     if (alpha <= 0.02) return;
     cx.textAlign = 'center';
     const labelPx = isRoot ? 14.5 : 11;
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
-      const hot = interactive && i === hoverN;
+      const hot = (interactive && i === hoverN) || (glow && glow.has(i));
       const [x, y] = ringPos(i, nodes.length, t, f);
       let labelLift = isRoot ? 21 : 16;
       const cl = sub ? sub.clusters[i] : null;
@@ -915,6 +924,12 @@ export function createBrain(canvas, opts = {}) {
       return;
     }
     rafId = requestAnimationFrame(draw);
+    // the layer is hidden with CSS, which the IntersectionObserver can't see
+    if (progress.current < 1.4 || progress.current > 2.7) {
+      lastT = 0;
+      if (coreTracker) coreTracker.current.alpha = 0;
+      return;
+    }
 
     const dt = Math.min(60, lastT ? t - lastT : 16);
     lastT = t;
@@ -935,7 +950,7 @@ export function createBrain(canvas, opts = {}) {
       if (mode === 'flyIn') {
         const Wi = nodeAnchor(focusIdx, n, t);
         camC = [Wi[0] * k, Wi[1] * k];
-        camZ = 1 + (FOCUS_ZOOM - 1) * k;
+        camZ = travel + (FOCUS_ZOOM - travel) * k;
         if (anim >= 1) {
           mode = 'focus';
           wakeSurge();
@@ -966,9 +981,15 @@ export function createBrain(canvas, opts = {}) {
     } else if (mode === 'focus') {
       camC = nodeAnchor(focusIdx, n, t);
       camZ = FOCUS_ZOOM;
+      // the line sways, and the button with it; its arrow follows the line home
+      const [x, y] = onLine(backAt, t);
+      const [hx, hy] = onLine(backAt + 0.01, t);
+      onBackMove(x, y, Math.atan2(hy - y, hx - x));
     } else {
       camC = [0, 0];
-      camZ = 1;
+      const p = progress.current;
+      travel = (0.22 + 0.78 * band(p, 1.42, 2)) * (1 + 7 * band(p, 2, 2.75) ** 2);
+      camZ = travel;
     }
 
     // notify the host when we enter/leave the main view (lock page scroll)
@@ -997,6 +1018,7 @@ export function createBrain(canvas, opts = {}) {
     if (sideFrom >= 0) persistent.push(sideFrom);
     if (mainA > 0.02) drawEdges(n, t, fMain, mainA);
     if (persistent.length) drawEdges(n, t, fMain, 0.5, persistent);
+    clearCore(fMain);
 
     // ---- hover detection ----
     const prevHover = hoverN;
@@ -1019,7 +1041,19 @@ export function createBrain(canvas, opts = {}) {
       const actionable =
         node && (node.href || (node.children && node.children.length) || mode === 'main');
       canvas.classList.toggle('hovering', !!actionable || hoverCore);
-      if (hoverN !== prevHover) {
+      const side = mode === 'main' && hoverCore ? Math.sign(mouseX - coreF.x) || 1 : 0;
+      const wasSide = hoverSide;
+      hoverSide = side;
+      if (side && side !== wasSide) {
+        // next to the half it is about, or under the brain if there is no room
+        const tight = W / DPR < 768;
+        const m = Math.min(W, H);
+        onHover(
+          root.halves[side < 0 ? 0 : 1],
+          (coreF.x + (tight ? 0 : side * (m * 0.18 + 150 * DPR))) / DPR,
+          (coreF.y + (tight ? m * 0.36 + 60 * DPR : 0)) / DPR
+        );
+      } else if (hoverN !== prevHover || (wasSide && !side)) {
         if (hoverN !== null) {
           const [x, y] = ringPos(hoverN, nodes.length, t, frame);
           onHover(nodes[hoverN], x / DPR, y / DPR);
@@ -1030,12 +1064,13 @@ export function createBrain(canvas, opts = {}) {
       }
     } else {
       hoverCore = false;
+      hoverSide = 0;
       canvas.classList.remove('hovering');
       if (prevHover !== null) onHover(null, 0, 0);
     }
 
     // main node ring (dots/labels fade with the constellation)
-    drawNodes(mainNodes, null, t, fMain, mainA, mode === 'main', true);
+    drawNodes(mainNodes, null, t, fMain, mainA, mode === 'main', true, lit.main);
 
     // ---- sub-brains: each lives tiny inside its node and scales with the camera ----
     // visible when its on-screen scale is meaningful
@@ -1054,8 +1089,8 @@ export function createBrain(canvas, opts = {}) {
       if (a <= 0.02) continue;
       drawEdges(s.nodes.length, t, f, a);
       drawOrbiters(s, t, f, a);
-      drawNodes(s.nodes, s, t, f, a, mode === 'focus' && idx === focusIdx, false);
-      drawCore3D(t, f, a, false);
+      drawNodes(s.nodes, s, t, f, a, mode === 'focus' && idx === focusIdx, false, lit.leaf.get(idx));
+      drawCore3D(t, f, a);
       if (s._front) {
         s._front();
         s._front = null;
@@ -1079,12 +1114,32 @@ export function createBrain(canvas, opts = {}) {
       }
     }
 
-    // main core drawn last so its glow layers over everything when dominant
-    drawCore3D(t, fMain, mainA, true);
+    // the node ring follows the window, so on a phone the core has to shrink to
+    // stay inside it
+    const fit = Math.min(1, Math.min(W, H) / DPR / 620);
+    if (coreTracker) {
+      const c = coreTracker.current;
+      c.x = fMain.x / DPR;
+      c.y = fMain.y / DPR;
+      c.scale = camZ * fit;
+      c.fit = fit;
+      c.alpha = mainA;
+      c.rx = uRX;
+      c.ry = uRY;
+      c.activity = activity;
+      c.hover = mode === 'main' && hoverN !== null ? hoverN : -1;
+      c.side = hoverSide;
+      c.mx = mouseX / DPR;
+      c.my = mouseY / DPR;
+      c.lit = lit.main;
+    }
 
     // ---- pulses on the active graph ----
-    if (mode === 'main') drawPulses(n, t, fMain, 1);
-    else if (mode === 'focus') drawPulses(subOf(focusIdx).nodes.length, t, subFrame(focusIdx, t), 1);
+    if (mode === 'main') {
+      drawPulses(n, t, fMain, 1);
+      clearCore(fMain);
+      drawCaption(fMain, mainA * band(progress.current, 1.8, 2));
+    } else if (mode === 'focus') drawPulses(subOf(focusIdx).nodes.length, t, subFrame(focusIdx, t), 1);
 
     // ---- ripples ----
     for (let i = ripples.length - 1; i >= 0; i--) {
@@ -1132,6 +1187,31 @@ export function createBrain(canvas, opts = {}) {
       onFocusChange(null);
       onHover(null, 0, 0);
       wakeSurge();
+    },
+    /* Lights up the nodes an answer came from. `paths` are [category, leaf?]
+       label pairs. With `fly`, goes to the first category that has leaves. */
+    light(paths, { fly = false } = {}) {
+      lit = { main: new Set(), leaf: new Map() };
+      let goal = -1;
+      for (const [category, leaf] of paths) {
+        const i = mainNodes.findIndex(n => n.label === category);
+        if (i < 0) continue;
+        lit.main.add(i);
+        const j = (mainNodes[i].children || []).findIndex(n => n.label === leaf);
+        if (j < 0) continue;
+        if (!lit.leaf.has(i)) lit.leaf.set(i, new Set());
+        lit.leaf.get(i).add(j);
+        if (goal < 0) goal = i;
+      }
+      if (!paths.length) return;
+      excite(0.4);
+      if (mode === 'main')
+        for (const n of lit.main)
+          for (let k = 0; k < 5; k++)
+            pulses.push({ n, t: -k * 0.12, out: false, speed: 0.012 });
+      if (!fly || goal < 0) return;
+      if (mode === 'main') flyIn(goal);
+      else flySide(goal);
     },
     back: flyOut,
     focusNode: flySide,

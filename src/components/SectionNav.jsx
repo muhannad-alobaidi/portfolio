@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import BrainMark from './brain/BrainMark';
 
 // icons are hand-drawn to match the site's thin neon-outline aesthetic
 // (stroke only, no fill) rather than pulling in an icon library for three glyphs
@@ -28,9 +29,7 @@ const SECTIONS = [
     label: 'Brain',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M9 7.3C9.3 5.6 10.5 4.5 12 4.5s2.7 1.1 3 2.8c1.7.3 3 1.7 3 3.4 0 .7-.2 1.4-.6 1.9.4.6.6 1.2.6 2 0 1.9-1.5 3.4-3.3 3.4-.4 1.1-1.5 1.9-2.7 1.9s-2.3-.8-2.7-1.9c-1.8 0-3.3-1.5-3.3-3.4 0-.8.2-1.4.6-2-.4-.5-.6-1.2-.6-1.9 0-1.7 1.3-3.1 3-3.4Z" />
-        <path d="M12 4.5v15" strokeWidth="1.1" />
-        <path d="M9.3 8.4c.9.5 1 1.8 0 2.6M14.7 8.4c-.9.5-1 1.8 0 2.6M9 15c.8-.3 1.6.1 1.9.9M15 15c-.8-.3-1.6.1-1.9.9" strokeWidth="1.1" />
+        <BrainMark />
       </svg>
     ),
   },
@@ -40,8 +39,8 @@ const SECTIONS = [
 // in multiples of this instead of measuring the DOM, so the two stay in lockstep
 const STEP = 56;
 
-// mirrors the 3-stop scroll proxy in ScrollExperience (0 = hero, 1 = model,
-// 2 = brain) but tracks it independently with a plain scroll listener rather
+// mirrors the scroll proxy in ScrollExperience (0 = hero, 1 = model, 2 = brain,
+// 3 = hero again) but tracks it independently with a plain scroll listener rather
 // than tapping into that component's rAF-driven progress ref
 const SectionNav = () => {
   const [active, setActive] = useState(0);
@@ -49,8 +48,7 @@ const SectionNav = () => {
   useEffect(() => {
     const onScroll = () => {
       const vh = window.innerHeight || 1;
-      const p = Math.max(0, Math.min(2, window.scrollY / vh));
-      setActive(Math.round(p));
+      setActive(Math.round(window.scrollY / vh) % SECTIONS.length);
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -63,20 +61,23 @@ const SectionNav = () => {
 
   const goTo = index => {
     const vh = window.innerHeight || 1;
-    window.scrollTo({ top: index * vh, behavior: 'smooth' });
+    // from the last scene, home is one step further on, not all the way back
+    const top = index === 0 && active === 2 ? SECTIONS.length : index;
+    window.scrollTo({ top: top * vh, behavior: 'smooth' });
   };
 
   return (
     <nav
       aria-label="Section navigation"
-      className="fixed right-4 md:right-6 top-1/2 -translate-y-1/2 z-50 flex flex-col items-center gap-3 px-2.5 py-4 rounded-full bg-[#04101a]/40 backdrop-blur-md border border-neon/15 shadow-lg"
+      // on a phone it lies flat beside the logo, clear of everything else
+      className="fixed right-3 top-3 px-2 py-1 md:right-6 md:top-1/2 md:-translate-y-1/2 md:px-2.5 md:py-4 z-50 rounded-full bg-[#04101a]/40 backdrop-blur-md border border-neon/15 shadow-lg"
     >
-      <div className="relative flex flex-col gap-3">
+      <div className="relative flex md:flex-col gap-3">
         {/* single indicator that glides between buttons, rather than each
             button fading its own highlight in/out */}
         <span
-          className="absolute left-0 top-0 w-11 h-11 rounded-full bg-neon/10 shadow-[0_0_12px_2px_rgba(75,232,255,0.35)] transition-transform duration-400 ease-out pointer-events-none"
-          style={{ transform: `translateY(${active * STEP}px)` }}
+          className="absolute left-0 top-0 w-11 h-11 rounded-full bg-neon/10 shadow-[0_0_12px_2px_rgba(75,232,255,0.35)] transition-transform duration-400 ease-out pointer-events-none translate-x-(--at) md:translate-x-0 md:translate-y-(--at)"
+          style={{ '--at': `${active * STEP}px` }}
         />
         {SECTIONS.map((section, index) => {
           const isActive = active === index;

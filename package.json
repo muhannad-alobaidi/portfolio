@@ -10,14 +10,13 @@
     "preview": "vite preview",
     "assets:models": "node scripts/build-assets.mjs",
     "assets:hdr": "node scripts/build-hdr.mjs",
-    "assets:all": "npm run assets:models && npm run assets:hdr"
+    "assets:all": "npm run assets:models && npm run assets:hdr",
+    "build:temrinak": "node scripts/build-temrinak-demo.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@react-three/drei": "^10.0.0",
     "@react-three/fiber": "^9.0.0",
-    "@react-three/postprocessing": "^3.0.4",
-    "@tsparticles/react": "^3.0.0",
-    "@tsparticles/slim": "^3.7.0",
     "framer-motion": "^12.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

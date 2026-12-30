@@ -1,0 +1,565 @@
+/* eslint-disable react/prop-types */
+/* eslint-disable react/no-unknown-property */
+/*
+  The nano bots. One swarm for the whole site:
+
+    home     it is the name, with a few habits
+    room     it flies ahead, becomes the projectors that build the workstation,
+             then the little robot that lives on the desk
+    brain    the robot in the corner you can ask things; while it thinks, part
+             of it goes and looks around in the brain
+    home     and it is the name again
+
+  Scroll only says where to be next. The swarm sets off at that very moment, from
+  wherever it is, and each bot travels at its own pace: the light ones keep up
+  with the scene, the heavy ones trail behind and catch up. Nothing waits for
+  them and they can be sent elsewhere at any time. Once they have settled into
+  the robot, the solid one takes over (Robot) and the simulation sleeps.
+*/
+import { useEffect, useMemo } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SECTIONS } from '../../utils/sceneTransition';
+import { isLowPower, prefersReducedMotion } from '../../utils/device';
+import { setSwarm, sounds } from '../../utils/sound';
+import { CLOCK } from '../canvas/revealMaterial';
+import { HALF, LAYER, LIGHT, PLANE, everywhere, toPage } from '../world/page';
+import { dockMatrix, nano } from './nano';
+import { LIKE, POSES, buildMascot, strike } from './mascot';
+import { meshForm, orbitForm, projectorForm, textForm } from './forms';
+import {
+  BOT_FRAG,
+  BOT_VERT,
+  DUST_FRAG,
+  DUST_VERT,
+  HERE_FRAG,
+  POS_FRAG,
+  QUAD_VERT,
+  VEL_FRAG,
+} from './swarmShaders';
+
+const { clamp, damp } = THREE.MathUtils;
+
+/* what it does with its time on the home screen: [shape, seconds] */
+const HABITS = [
+  ['name', 7],
+  ['rogue', 7.6],
+  ['name', 3],
+  ['tag', 6.5],
+  ['name', 9],
+  ['rogue', 7.6],
+  ['face', 7.5],
+];
+/* how fast the bots live: scales every trip, spring and antic together */
+const SPEED = 1.15;
+/* how a trip feels, at speed 1: seconds the quickest bots take, and how far out it leads */
+const TRIPS = {
+  scroll: { pace: 1.15, spread: 1 },
+  habit: { pace: 1.7, spread: 0.5 },
+  seat: { pace: 1.35, spread: 0.65 }, // projectors -> robot
+  errand: { pace: 0.8, spread: 0.12 },
+  arrive: { pace: 1.5, spread: 0.3 }, // the very first
+};
+// the front, the middle and the tail of the swarm, by their turn to leave
+const WATCHED = [0.06, 0.5, 0.95];
+
+function botGeometry() {
+  const part = (g, x, y, z, kind) => {
+    g.deleteAttribute('uv');
+    g.translate(x, y, z);
+    g.setAttribute(
+      'aPart',
+      new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(kind), 1)
+    );
+    return g;
+  };
+  // a box with its face painted on: 36 corners, there are thousands of these
+  const plate = (w, h) => new THREE.PlaneGeometry(w, h);
+  return mergeGeometries([
+    part(new THREE.BoxGeometry(1, 0.82, 0.74), 0, 0, 0, 0),
+    part(plate(0.7, 0.4), 0, 0.03, 0.39, 1),
+    part(plate(0.13, 0.2), -0.16, 0.04, 0.42, 2),
+    part(plate(0.13, 0.2), 0.16, 0.04, 0.42, 2),
+  ]);
+}
+
+function createSwarm(gl) {
+  const low = isLowPower();
+  // An M5 draws 100,000 of them at 60 fps. This leaves room for slower machines,
+  // and thin() for the slowest
+  const size = low ? 96 : 192;
+  const bots = low ? 6000 : 24000;
+  const count = size * size;
+
+  // half floats are a hair coarse for a robot 90 px tall, but always there
+  const type = gl.extensions.has('EXT_color_buffer_float')
+    ? THREE.FloatType
+    : THREE.HalfFloatType;
+  const target = () =>
+    new THREE.WebGLRenderTarget(size, size, {
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      type,
+      depthBuffer: false,
+    });
+  let pos = [target(), target()];
+  let vel = [target(), target()];
+  let here = [target(), target()];
+
+  const name = textForm(['MUHANNAD', 'ALOBAIDI'], size, bots);
+  const maps = {
+    name,
+    tag: textForm(['<MA/>'], size, bots),
+    orbit: orbitForm(size, bots),
+    projectors: null, // once the room has been measured
+  };
+  // the robot, once for every way it can hold itself
+  const bot = buildMascot();
+  for (const pose in POSES) {
+    if (LIKE[pose]) continue;
+    strike(bot, pose);
+    maps[pose] = meshForm(bot.root, size, bots);
+  }
+  bot.dispose();
+
+  const u = {
+    uPos: { value: null },
+    uVel: { value: null },
+    uFrom: { value: null },
+    uTo: { value: null },
+    uFromM: { value: new THREE.Matrix4() },
+    uToM: { value: new THREE.Matrix4() },
+    uFromSize: { value: 0.04 },
+    uToSize: { value: 0.04 },
+    uTime: { value: 0 },
+    uDt: { value: 1 },
+    uSnap: { value: 0 },
+    uBegin: { value: -1 },
+    uPace: { value: 1 },
+    uDrag: { value: new THREE.Vector3() },
+    uHalfW: { value: 1 },
+    uShow: { value: 1 },
+    uKeep: { value: 1 },
+    uSpread: { value: 1 },
+    uSwell: { value: 0 },
+    uLock: { value: 0 },
+    uRest: { value: new THREE.Vector2() },
+    uBots: { value: bots },
+    uCrowd: { value: 1 },
+    uSize: { value: size },
+    uScale: { value: 1 },
+    uMouse: { value: new THREE.Vector3() },
+    uBlast: { value: new THREE.Vector4() },
+    uRogue: { value: new THREE.Vector4(9, 9, 9, 9) },
+    uRogueMove: { value: new THREE.Vector4() },
+  };
+
+  u.uPos.value = pos[0].texture;
+  u.uVel.value = vel[0].texture;
+
+  // ── simulation
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+  quad.frustumCulled = false;
+  const flat = new THREE.Camera();
+  const pass = fragmentShader =>
+    new THREE.ShaderMaterial({
+      vertexShader: QUAD_VERT,
+      fragmentShader,
+      uniforms: u,
+      depthTest: false,
+      depthWrite: false,
+    });
+  const velPass = pass(VEL_FRAG);
+  const posPass = pass(POS_FRAG);
+  const herePass = pass(HERE_FRAG);
+  const run = (material, out) => {
+    quad.material = material;
+    gl.setRenderTarget(out);
+    gl.render(quad, flat);
+  };
+
+  // ── drawing
+  const refs = new Float32Array(count * 2);
+  const ids = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    refs[i * 2] = ((i % size) + 0.5) / size;
+    refs[i * 2 + 1] = (Math.floor(i / size) + 0.5) / size;
+    ids[i] = i;
+  }
+  const body = botGeometry();
+  const botGeo = new THREE.InstancedBufferGeometry();
+  botGeo.setIndex(body.index);
+  for (const key of ['position', 'normal', 'aPart']) botGeo.setAttribute(key, body.attributes[key]);
+  botGeo.instanceCount = bots;
+  botGeo.setAttribute('aRef', new THREE.InstancedBufferAttribute(refs.slice(0, bots * 2), 2));
+  botGeo.setAttribute('aId', new THREE.InstancedBufferAttribute(ids.slice(0, bots), 1));
+  // solid, but `transparent` so that they come after the veil
+  const botMesh = new THREE.Mesh(
+    botGeo,
+    new THREE.ShaderMaterial({
+      vertexShader: BOT_VERT,
+      fragmentShader: BOT_FRAG,
+      uniforms: u,
+      transparent: true,
+    })
+  );
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  dustGeo.setAttribute('aRef', new THREE.BufferAttribute(refs, 2));
+  dustGeo.setAttribute('aId', new THREE.BufferAttribute(ids, 1));
+  const dust = new THREE.Points(
+    dustGeo,
+    new THREE.ShaderMaterial({
+      vertexShader: DUST_VERT,
+      fragmentShader: DUST_FRAG,
+      uniforms: u,
+      ...LIGHT,
+    })
+  );
+  const swarm = new THREE.Group();
+  swarm.add(botMesh, dust);
+  swarm.children.forEach(o => (everywhere(o).renderOrder = LAYER.bots));
+
+  return {
+    u,
+    maps,
+    swarm,
+    grain: Math.min(1, Math.sqrt(7200 / bots)), // the more, the smaller
+    /* show this share of them. They are shuffled, so every shape stays whole */
+    thin(crowd) {
+      u.uCrowd.value = crowd;
+      botGeo.instanceCount = Math.ceil(bots * crowd);
+    },
+    letters: name.letters,
+    addProjectors(rig) {
+      maps.projectors = projectorForm(rig, size, bots);
+    },
+    /* everyone's present spot, as a shape they can leave from */
+    here() {
+      run(herePass, here[1]);
+      here.reverse();
+      gl.setRenderTarget(null);
+      return here[0].texture;
+    },
+    /* begin: start the trip over from there (0..1); snap: and be there */
+    step(begin, snap) {
+      u.uBegin.value = begin ?? -1;
+      u.uSnap.value = snap ? 1 : 0;
+      run(velPass, vel[1]);
+      vel.reverse();
+      u.uVel.value = vel[0].texture;
+      run(posPass, pos[1]);
+      pos.reverse();
+      u.uPos.value = pos[0].texture;
+      gl.setRenderTarget(null);
+    },
+    dispose() {
+      [...pos, ...vel, ...here].forEach(t => t.dispose());
+      Object.values(maps).forEach(m => m?.map.dispose());
+      [velPass, posPass, herePass, botMesh.material, dust.material].forEach(m => m.dispose());
+      [quad.geometry, botGeo, body, dustGeo].forEach(g => g.dispose());
+    },
+  };
+}
+
+/* The letter that won't behave: up, over, a try upside down, back in place. */
+function misbehave(u, t, box) {
+  u.uRogue.value.set(...box);
+  const ease = (a, b) => THREE.MathUtils.smoothstep(t, a, b);
+  const up = ease(0, 1.4) - 0.7 * (ease(2.6, 3.4) - ease(3.7, 4.5)) - ease(5.6, 6.8);
+  const turned = Math.PI * (ease(1, 2.4) + ease(4.3, 5.7));
+  // out toward you on the way up, back behind its neighbours to have a look
+  const depth = up * 0.9 - 2.2 * (ease(1.6, 2.8) - ease(4.4, 5.8));
+  u.uRogueMove.value.set(0, up * 1.05, depth, turned);
+}
+
+const NanoSwarm = ({ progress }) => {
+  const gl = useThree(s => s.gl);
+  const swarm = useMemo(() => createSwarm(gl), [gl]);
+  useEffect(() => () => swarm.dispose(), [swarm]);
+
+  const calm = useMemo(prefersReducedMotion, []);
+  const s = useMemo(
+    () => ({
+      habit: 0,
+      habitT: 0,
+      letter: 0,
+      from: 'cloud',
+      to: 'name',
+      trip: TRIPS.arrive,
+      along: WATCHED.map(() => 0), // how far the watched ones are
+      begin: 0, // set for one frame when a trip starts
+      snap: true,
+      here: null,
+      heading: 0, // section they are going to
+      quiet: 0, // how long the scroll has been still
+      errand: null, // 'out' to the brain and 'back'
+      last: 0,
+      drag: 0,
+      lock: 0,
+      veil: 0, // reduced motion: fade out, change, fade in
+      settled: 0,
+      left: 'fly', // the pose it was in when it was called away
+      asked: false, // it is in its corner, ready to be asked
+      blast: 0,
+      stir: 0, // how much of the swarm is under way
+      moved: 0, // when the cursor last did
+      mouse: new THREE.Vector2(9, 9),
+      m: [new THREE.Matrix4(), new THREE.Matrix4()],
+      scale: new THREE.Vector3(),
+      at: new THREE.Vector3(),
+      q: new THREE.Quaternion(),
+      e: new THREE.Euler(),
+    }),
+    []
+  );
+
+  useEffect(() => {
+    const place = e => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      s.mouse.set(((e.clientX / w) * 2 - 1) * HALF * (w / h), (1 - (e.clientY / h) * 2) * HALF);
+    };
+    const move = e => {
+      place(e);
+      s.moved = performance.now();
+    };
+    const press = e => {
+      if (progress.current > 0.1 && progress.current < 2.9) return;
+      if (e.target.closest?.('a, button, input')) return;
+      place(e);
+      s.blast = 1;
+      sounds.nudge();
+    };
+    window.addEventListener('pointermove', move, { passive: true });
+    window.addEventListener('pointerdown', press, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerdown', press);
+    };
+  }, [progress, s]);
+
+  useFrame(({ clock, size, camera }, delta) => {
+    const dt = Math.min(delta, 1 / 20);
+    const t = clock.elapsedTime;
+    const { u, maps, grain } = swarm;
+    const scroll = progress.current;
+
+    /* ── where to: off as soon as the scroll moves ── */
+    let moved = scroll - s.last;
+    if (Math.abs(moved) > SECTIONS / 2) moved -= Math.sign(moved) * SECTIONS;
+    s.last = scroll;
+    const near = Math.round(scroll);
+    s.quiet = Math.abs(moved) > 1e-4 ? 0 : s.quiet + dt;
+    // left halfway, they go to whichever section is closer
+    if (Math.abs(scroll - near) < 0.02 || s.quiet > 0.5) s.heading = near % SECTIONS;
+    else if (!s.quiet)
+      s.heading = (moved > 0 ? Math.ceil(scroll) : Math.floor(scroll)) % SECTIONS;
+    // the page slides out from under them, and they are slow to follow
+    s.drag = damp(s.drag, clamp(moved / Math.max(dt, 1e-3), -1.6, 1.6), 7, dt);
+    const aspect = size.width / size.height;
+    const perPx = (2 * HALF) / size.height;
+
+    if (nano.rig && !maps.projectors) swarm.addProjectors(nano.rig);
+
+    /* ── the shapes, each with the matrix that puts it on the page ── */
+    // letters fill the same share of a phone as of a desktop
+    const wide = Math.min(1, (2 * HALF * aspect * 0.94) / 8.2);
+    const shape = (key, m, pose = nano.form) => {
+      switch (key) {
+        case 'here':
+          m.identity();
+          return { map: s.here };
+        case 'cloud':
+          m.makeScale(5, 4, 3);
+          return { map: maps.orbit.map, size: 0.03 * grain };
+        case 'name':
+        case 'tag':
+          m.makeScale(wide, wide, wide);
+          return { map: maps[key].map, size: maps[key].pitch * wide * 0.86 };
+        case 'face': {
+          const big = 2.5 * Math.min(1, aspect * 1.4);
+          s.e.set(Math.sin(t * 0.8) * 0.08, Math.sin(t * 0.55) * 0.4, 0);
+          m.compose(s.at.set(0, -1.05 * (big / 2.5), 0), s.q.setFromEuler(s.e), s.scale.setScalar(big));
+          return { map: maps.sit.map, size: 0.044 * grain * (big / 2.5) };
+        }
+        case 'projectors':
+          if (maps.projectors) {
+            toPage(camera, m);
+            return { map: maps.projectors.map, size: 0.034 * grain };
+          }
+          // the room is still loading: circle until it is there
+          s.e.set(0.3, t * 0.5, 0);
+          m.compose(s.at.set(0, 0, -1), s.q.setFromEuler(s.e), s.scale.set(3.4, 1.6, 2));
+          return { map: maps.orbit.map, size: 0.03 * grain };
+        case 'desk':
+          toPage(camera, m).multiply(nano.body);
+          return { map: maps[LIKE[pose] ?? pose].map, size: 0.025 * grain };
+        case 'dock':
+          dockMatrix(size, m);
+          return { map: maps.float.map, size: 0.026 * grain * m.elements[0] };
+        default: {
+          // round the brain
+          const c = nano.core || { x: size.width / 2, y: size.height / 2 };
+          s.at.set((c.x - size.width / 2) * perPx, (size.height / 2 - c.y) * perPx, 0);
+          s.e.set(0.25, t * 1.1, 0.2);
+          m.compose(
+            s.at,
+            s.q.setFromEuler(s.e),
+            s.scale.setScalar(Math.min(125, size.width * 0.24) * perPx)
+          );
+          return { map: maps.orbit.map, size: 0.026 * grain };
+        }
+      }
+    };
+
+    /* ── what they should be ── */
+    const [front, middle, tail] = s.along;
+    const home = s.heading === 0;
+    const whole = tail > 0.98; // everyone is where they were going
+    u.uRogue.value.set(9, 9, 9, 9);
+    let wanted;
+    let trip = TRIPS.scroll;
+    if (home) {
+      const [act, lasts] = HABITS[s.habit];
+      wanted = act === 'rogue' ? 'name' : act;
+      if (whole && s.to === wanted) {
+        s.habitT += dt;
+        trip = TRIPS.habit;
+        if (act === 'rogue') {
+          const now = s.habitT * SPEED;
+          misbehave(u, now, swarm.letters[s.letter]);
+          const past = x => now >= x && now - dt * SPEED < x;
+          if (past(0.2) || past(1.7)) sounds.curious();
+          if (past(5.3)) sounds.sorry();
+        }
+        if (s.habitT > lasts && !calm) {
+          s.habit = (s.habit + 1) % HABITS.length;
+          s.habitT = 0;
+          const next = HABITS[s.habit][0];
+          if (next === 'rogue') s.letter = (Math.random() * swarm.letters.length) | 0;
+          wanted = next === 'rogue' ? 'name' : next;
+        }
+      }
+    } else {
+      s.habit = s.habitT = 0;
+      if (s.heading === 1) {
+        wanted = nano.released || CLOCK.done ? 'desk' : 'projectors';
+        if (s.to === 'projectors') trip = TRIPS.seat;
+      } else {
+        // thinking: some go and look around in the brain
+        const think = nano.mood === 'think' && !calm;
+        if (think && nano.solid >= 1) s.errand = 'out';
+        else if (!think && s.errand === 'out') s.errand = 'back';
+        else if (s.errand === 'back' && whole) s.errand = null;
+        wanted = s.errand === 'out' ? 'orbit' : 'dock';
+        if (s.errand) trip = TRIPS.errand;
+      }
+    }
+    if (s.heading !== 2) s.errand = null;
+
+    /* ── a new trip, from wherever they are ── */
+    if (calm) s.veil = clamp(s.veil + (wanted === s.to ? -dt : dt) / 0.25, 0, 1);
+    if (wanted !== s.to && (!calm || s.veil === 1)) {
+      const sat = nano.solid > 0.5 ? nano.at : null;
+      s.snap = !!sat && s.errand !== 'back'; // out of the solid robot
+      s.from = s.snap ? sat : whole ? s.to : 'here';
+      if (s.from === 'here') s.here = swarm.here();
+      s.left = nano.form;
+      s.to = wanted;
+      if (wanted === 'desk') nano.visit?.();
+      s.trip = trip;
+      s.begin = 0;
+      s.along.fill(0);
+      s.lock = s.settled = 0;
+    }
+    const { pace, spread } = s.trip;
+    WATCHED.forEach((order, i) => {
+      // PACE: as in the shader
+      const x = s.along[i];
+      const rate = clamp((1.03 - x) * 4, 0, 1) / (pace * (1 + 1.1 * order));
+      s.along[i] = calm ? 1 : Math.min(1, x + rate * dt * SPEED);
+    });
+
+    /* ── hand over to the solid robot once everyone is in place ── */
+    const there = s.along[2] > 0.98;
+    const onDesk = s.to === 'desk' && there && Math.abs(scroll - 1) < 0.2;
+    const inDock = (s.to === 'dock' && there && s.heading === 2) || !!s.errand;
+    // the beams start with the first arrivals, the rest join while they run
+    nano.assembled =
+      s.to === 'desk' || (s.to === 'projectors' && !!maps.projectors && middle > 0.7);
+    s.settled = onDesk || inDock ? s.settled + dt : 0;
+    const arrived = s.settled > (calm ? 0 : 0.7) || !!s.errand;
+    const holds = s.to === 'projectors' || s.to === 'desk' || s.to === 'dock';
+    s.lock = holds && front > 0.98 ? Math.min(0.2, s.lock + dt / 8) : 0;
+    const was = nano.solid;
+    nano.stays = onDesk || inDock;
+    if (nano.stays && arrived) {
+      nano.at = onDesk ? 'desk' : 'dock';
+      nano.solid = Math.min(1, nano.solid + dt / 0.6);
+    } else nano.solid = Math.max(0, nano.solid - dt / 0.22);
+    const { solid } = nano;
+    if (was < 0.5 && solid >= 0.5) sounds.settle();
+    const asked = inDock && nano.at === 'dock' && solid > 0.6;
+    if (asked !== s.asked) nano.onDock?.((s.asked = asked));
+
+    /* ── what that sounds like ── */
+    const busy = s.along.reduce((sum, x) => sum + (4 * x * (1 - x)) / 3, 0);
+    const heard = s.stir;
+    s.stir = damp(s.stir, calm || solid >= 1 ? 0 : busy, 3, dt);
+    if (s.stir > 0.004 || heard > 0.004) {
+      const side = { desk: 0.35, dock: -0.8 };
+      const x = THREE.MathUtils.lerp(side[s.from] || 0, side[s.to] || 0, middle);
+      setSwarm(s.stir < 0.004 ? 0 : s.stir, x);
+    }
+
+    /* ── the swarm ── */
+    const awake = solid < 1 || !!s.errand;
+    if (awake) {
+      const A = shape(s.from, s.m[0], s.left);
+      const B = shape(s.to, s.m[1]);
+      if (Math.abs(nano.crowd - u.uCrowd.value) > 0.002)
+        swarm.thin(damp(u.uCrowd.value, nano.crowd, 1.2, dt));
+      const plump = 1 / Math.sqrt(u.uCrowd.value); // fewer, but no thinner
+      u.uFrom.value = A.map;
+      u.uTo.value = B.map;
+      u.uFromM.value.copy(s.m[0]);
+      u.uToM.value.copy(s.m[1]);
+      // the projectors stand all round the room; it is the room that counts
+      const off = (key, m) =>
+        key === 'projectors' && nano.rig
+          ? s.at.copy(nano.rig.center).applyMatrix4(m).z - 5
+          : m.elements[14];
+      u.uRest.value.set(off(s.from, s.m[0]), off(s.to, s.m[1]));
+      u.uFromSize.value = (A.size ?? B.size) * plump;
+      u.uToSize.value = B.size * plump;
+      u.uTime.value = t;
+      u.uDt.value = dt * 60 * SPEED;
+      u.uPace.value = pace;
+      u.uSpread.value = spread;
+      u.uHalfW.value = HALF * aspect;
+      u.uScale.value = (size.height * gl.getPixelRatio()) / 2 / (HALF / PLANE);
+      u.uSwell.value = damp(u.uSwell.value, home && !calm ? 1 : 0, 1.5, dt);
+      u.uDrag.value.set(0, s.drag * 0.6, Math.abs(s.drag) * 1.3);
+      if (calm || s.errand) u.uDrag.value.setScalar(0);
+      u.uLock.value = s.lock;
+      u.uKeep.value = s.errand ? 0.09 : 1;
+      // they fade as they turn back, or they would fly across the answer
+      if (s.errand) u.uShow.value = s.errand === 'out' ? Math.min(1, middle * 4) : 1 - middle;
+      else u.uShow.value = clamp((1 - solid) * 2, 0, 1) * (1 - s.veil);
+      const over = performance.now() - s.moved < 4000 && home;
+      u.uMouse.value.set(s.mouse.x, s.mouse.y, over && !calm ? 1 : 0);
+      u.uBlast.value.set(s.mouse.x, s.mouse.y, calm ? 0 : s.blast * 0.05, 0);
+      s.blast = 0;
+      swarm.step(calm ? 1 : s.begin, calm || s.snap);
+      s.begin = null;
+      s.snap = false;
+    }
+    swarm.swarm.visible = awake;
+  });
+
+  return <primitive object={swarm.swarm} />;
+};
+
+export default NanoSwarm;

@@ -73,7 +73,7 @@ const WelcomeView = ({ openProject }) => {
         </h1>
         <p className="mt-1 text-[11px] @3xl:text-[13px] text-[#8298b5]">
           Full-stack &amp; mobile developer —{' '}
-          <span className="text-[#4be8ff]">lead frontend @ Baity</span>. I turn
+          <span className="text-[#4be8ff]">frontend @ Rowad Al Helool</span>. I turn
           visions into tangible digital reality.
         </p>
 

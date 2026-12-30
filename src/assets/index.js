@@ -50,28 +50,39 @@ import finnairCargoShot from './projects/finnair-cargo.jpg';
 import temrinakWebsiteShot from './projects/temrinak-website.jpg';
 import temrinakDashboardShot from './projects/temrinak-dashboard.jpg';
 
-/* Temrinak app screens, cropped out of the App Store marketing shots.
+import kashfiaWebsiteShot from './projects/kashfia/website.webp';
+import kashfiaSpecialties from './projects/kashfia/01-specialties.webp';
+import kashfiaRequest from './projects/kashfia/02-request.webp';
+import kashfiaDashboard from './projects/kashfia-dashboard.svg';
+import rowadGov from './projects/rowad-gov.svg';
+
+const kashfiaScreens = {
+  specialties: kashfiaSpecialties,
+  request: kashfiaRequest,
+};
+
+/* Temrinak app screens, captured from the demo in public/temrinak (Dec 2026).
    Keyed rather than an array so the gallery can't drift out of order. */
-import twWelcome from './projects/temrinak/01-welcome.webp';
-import twHome from './projects/temrinak/02-home.webp';
-import twAddFood from './projects/temrinak/03-addfood.webp';
-import twMuscles from './projects/temrinak/04-muscles.webp';
-import twLibrary from './projects/temrinak/05-library.webp';
-import twSession from './projects/temrinak/06-session.webp';
-import twProgram from './projects/temrinak/07-program.webp';
-import twFriends from './projects/temrinak/08-friends.webp';
-import twTrainers from './projects/temrinak/09-trainers.webp';
+import twHome from './projects/temrinak/01-home.webp';
+import twHomeAr from './projects/temrinak/02-home-ar.webp';
+import twToday from './projects/temrinak/03-today.webp';
+import twProgram from './projects/temrinak/04-program.webp';
+import twSession from './projects/temrinak/05-session.webp';
+import twMuscles from './projects/temrinak/06-muscles.webp';
+import twExercise from './projects/temrinak/07-exercise.webp';
+import twDiet from './projects/temrinak/08-diet.webp';
+import twFood from './projects/temrinak/09-food.webp';
 
 const temrinakScreens = {
-  welcome: twWelcome,
   home: twHome,
-  addFood: twAddFood,
-  muscles: twMuscles,
-  library: twLibrary,
-  session: twSession,
+  homeAr: twHomeAr,
+  today: twToday,
   program: twProgram,
-  friends: twFriends,
-  trainers: twTrainers,
+  session: twSession,
+  muscles: twMuscles,
+  exercise: twExercise,
+  diet: twDiet,
+  food: twFood,
 };
 
 import backImage from './icons8-return-30.png';
@@ -129,6 +140,10 @@ export {
   temrinakWebsiteShot,
   temrinakDashboardShot,
   temrinakScreens,
+  kashfiaWebsiteShot,
+  kashfiaScreens,
+  kashfiaDashboard,
+  rowadGov,
   backImage,
   linkedin,
   email,

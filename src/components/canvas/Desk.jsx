@@ -22,6 +22,7 @@
   +Z is away from the character, -Z is toward the chair. At the values
   below the desk covers x -4.76..3.11, z 1.08..6.51.
 */
+import { useMemo } from 'react';
 import { useGLTF } from '@react-three/drei';
 import { extendGLTFLoader } from '../../utils/gltfLoader';
 import { DESK_MODEL } from '../modelPaths';
@@ -41,8 +42,17 @@ const SCALE = 3.391; // 3.391 == real-world size for this scene's units
 /* derived: keeps the work surface on SURFACE_Y at any SCALE */
 const Y = SURFACE_Y - DESK_TOP_LOCAL * SCALE;
 
+/* The phone that comes with the model, parts mesh_4_3 to mesh_4_16. Phone.jsx
+   stands in its wooden holder instead. */
+const OLD_PHONE = /^mesh_4_([3-9]|1[0-6])$/;
+
 export default function Desk() {
   const { scene } = useGLTF(MODEL, true, true, extendGLTFLoader);
+  useMemo(() => {
+    scene.traverse(o => {
+      if (OLD_PHONE.test(o.name)) o.visible = false;
+    });
+  }, [scene]);
   return (
     <primitive
       object={scene}

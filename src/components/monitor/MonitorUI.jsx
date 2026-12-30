@@ -22,7 +22,7 @@ let bootedThisSession = false;
 
 const README = 'readme';
 
-const MonitorUI = ({ setShowUi }) => {
+const MonitorUI = ({ setShowUi, openPhone }) => {
   const [phase, setPhase] = useState(bootedThisSession ? 'ide' : 'boot');
   const [tabs, setTabs] = useState([README]);
   const [activeTab, setActiveTab] = useState(README);
@@ -145,7 +145,11 @@ const MonitorUI = ({ setShowUi }) => {
                 {activeTab === README ? (
                   <WelcomeView openProject={openProject} />
                 ) : activeProject ? (
-                  <ProjectView key={activeProject.id} project={activeProject} />
+                  <ProjectView
+                    key={activeProject.id}
+                    project={activeProject}
+                    openPhone={openPhone}
+                  />
                 ) : (
                   <div className="h-full grid place-items-center bg-[#0d1424]">
                     <div className="flex flex-col items-center gap-3 text-center px-6">

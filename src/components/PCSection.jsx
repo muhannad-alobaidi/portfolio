@@ -1,26 +1,40 @@
 /* eslint-disable react/prop-types */
 import { motion, AnimatePresence } from 'framer-motion';
-import { ComputersCanvas } from './canvas';
-import { Suspense, lazy, useState, useEffect } from 'react';
+import { Callouts } from './canvas/Callouts';
+import PhoneBar from './PhoneBar';
+import { useBaghdad } from '../utils/baghdad';
+import { closePhone, openPhone, setStage, useStage } from '../utils/stage';
+import { Suspense, lazy, useEffect, useCallback } from 'react';
 
 // the fake VS Code UI is a sizeable tree pulled in only when the user clicks
 // into the monitor — keep it out of the scene's initial chunk
 const MonitorUI = lazy(() => import('./monitor/MonitorUI'));
 
+const RoomClock = () => {
+  const { clock, status } = useBaghdad();
+  return (
+    <div className="absolute left-4 md:left-10 bottom-20 md:bottom-7 font-mono text-[10px] tracking-[1px] leading-relaxed pointer-events-none">
+      <span className="text-neon/80">Baghdad {clock}</span>
+      <span className="block text-white/50">{status}</span>
+    </div>
+  );
+};
+
 /*
-  Full-screen 3D workstation scene. Clicking the monitor flies the camera in
-  and overlays the project UI exactly over the panel (screenRect).
+  What lies over the workstation, which itself is in the World's scene
+  (canvas/Room). Clicking the monitor flies the camera in and puts the project UI
+  exactly over the panel (screenRect).
 */
-const PCSection = ({ active = true, moving = false }) => {
-  const [showUi, setShowUi] = useState(false);
-  const [exit, setExit] = useState(false);
-  const [screenRect, setScreenRect] = useState(null);
+const PCSection = ({ showUi, setShowUi, screenRect }) => {
+  const phone = useStage('phone');
+  const holo = useStage('holo');
 
   // hard scroll lock while zoomed in: freeze body AND the root scroller
   // (the actual snap container), keeping the scroll position pinned so
   // navigating inside the monitor can't snap the page to another section
+  const locked = showUi || phone;
   useEffect(() => {
-    if (!showUi) return;
+    if (!locked) return;
     const y = window.scrollY;
     document.body.classList.add('no-scroll');
     document.documentElement.classList.add('no-scroll');
@@ -30,32 +44,49 @@ const PCSection = ({ active = true, moving = false }) => {
       document.documentElement.classList.remove('no-scroll');
       window.scrollTo(0, y); // re-engage the snap exactly where we left
     };
-  }, [showUi]);
+  }, [locked]);
+
+  // the phone gets the window to itself
+  useEffect(() => {
+    document.body.classList.toggle('phone-open', phone);
+  }, [phone]);
 
   // Escape closes the screen UI as a fallback for the small X button
   useEffect(() => {
-    if (!showUi) return;
+    if (!locked) return;
     const onKey = e => {
-      if (e.key === 'Escape') setShowUi(false);
+      if (e.key !== 'Escape') return;
+      if (phone) closePhone();
+      else setShowUi(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showUi]);
+  }, [locked, phone, setShowUi]);
+
+  // Temrinak leaves the monitor: the screen closes and the phone takes over
+  const pickUpPhone = useCallback(() => {
+    openPhone();
+    setShowUi(false);
+  }, [setShowUi]);
 
   return (
-    <div className="relative w-full h-full">
-      <ComputersCanvas
-        active={active}
-        moving={moving}
-        exit={exit}
-        setExit={setExit}
-        showUI={showUi}
-        setShowUI={setShowUi}
-        setScreenRect={setScreenRect}
-      />
-      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 font-mono text-[10px] tracking-[3px] text-neon/50 pointer-events-none">
-        CLICK THE SCREEN
-      </div>
+    <div className="relative w-full h-full pointer-events-none">
+      {!locked && (
+        <>
+          <RoomClock />
+          {holo && (
+            <button
+              type="button"
+              onClick={() => setStage({ holo: false })}
+              className="pointer-events-auto absolute bottom-6 left-1/2 -translate-x-1/2 h-10 px-4 rounded-full border border-neon/25 bg-[#04101a]/70 backdrop-blur-md text-[13px] text-white/80 hover:text-white hover:border-neon/60 transition-colors"
+            >
+              Bring me back
+            </button>
+          )}
+        </>
+      )}
+      <Callouts />
+      <AnimatePresence>{phone && <PhoneBar />}</AnimatePresence>
       <AnimatePresence>
         {showUi && screenRect && (
           <motion.div
@@ -63,7 +94,7 @@ const PCSection = ({ active = true, moving = false }) => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.5 }}
-            className="z-60 rounded-[4px] bg-[#070b14] ring-1 ring-[#4be8ff]/20 shadow-[0_0_90px_rgba(75,232,255,0.14),0_25px_80px_rgba(0,0,0,0.6)]"
+            className="pointer-events-auto z-60 rounded-[4px] bg-[#070b14] ring-1 ring-[#4be8ff]/20 shadow-[0_0_90px_rgba(75,232,255,0.14),0_25px_80px_rgba(0,0,0,0.6)]"
             // the 3D monitor occupies only a sliver of a phone screen, so when
             // its reported rect is too small to use, blow the IDE up to a
             // near-fullscreen panel (its @container queries then size text up)
@@ -87,7 +118,7 @@ const PCSection = ({ active = true, moving = false }) => {
             }
           >
             <Suspense fallback={null}>
-              <MonitorUI setShowUi={setShowUi} />
+              <MonitorUI setShowUi={setShowUi} openPhone={pickUpPhone} />
             </Suspense>
           </motion.div>
         )}

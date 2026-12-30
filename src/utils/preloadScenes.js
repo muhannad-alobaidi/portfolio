@@ -5,7 +5,7 @@
   meant they fired during entry-chunk evaluation — 61.5MB of glTF competing with
   the hero swarm's first paint. Two things changed:
 
-  - the models are ~12MB now, so loading them eagerly is cheap, and it keeps
+  - the models are ~7.5MB now, so loading them eagerly is cheap, and it keeps
     SplashScreen's useProgress() reporting real numbers (it watches three's
     DefaultLoadingManager, which only sees requests that have started)
   - KTX2 textures cannot be transcoded until a WebGLRenderer has primed the
@@ -19,12 +19,16 @@ import { extendGLTFLoader, onKTX2Ready } from './gltfLoader';
 
 let started = false;
 
+/* Set once the workstation has drawn its first (hidden) frames, i.e. scrolling
+   to it no longer costs anything. SplashScreen waits for this. */
+export const sceneReady = { current: false };
+
 export function preloadScenes() {
   if (started) return;
   started = true;
 
-  // the JS chunk can start now — it needs no renderer, and having it parsed
-  // means mounting the section later is a render, not a network round trip
+  // the JS can start now, it needs no renderer
+  import('./../components/canvas/Room');
   import('./../components/PCSection');
 
   onKTX2Ready(() => {

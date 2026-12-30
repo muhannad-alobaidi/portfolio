@@ -1,0 +1,4 @@
+const noop = async () => null; const sub = { remove() {} };
+const base = { AndroidImportance: { MAX: 5, HIGH: 4, DEFAULT: 3 }, AndroidNotificationPriority: {}, SchedulableTriggerInputTypes: { DATE: 'date', DAILY: 'daily', TIME_INTERVAL: 'timeInterval' }, PermissionStatus: { GRANTED: 'granted', DENIED: 'denied' }, DEFAULT_ACTION_IDENTIFIER: 'd',
+  getAllScheduledNotificationsAsync: async () => [], getPresentedNotificationsAsync: async () => [], getPermissionsAsync: async () => ({ status: 'denied', granted: false }), requestPermissionsAsync: async () => ({ status: 'denied', granted: false }) };
+module.exports = new Proxy(base, { get: (t, k) => k === '__esModule' ? true : k in t ? t[k] : typeof k === 'string' && k.startsWith('add') ? () => sub : typeof k === 'string' && k.startsWith('use') ? () => null : typeof k === 'string' && /Listener|Handler/.test(k) ? () => {} : noop });

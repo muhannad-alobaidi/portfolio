@@ -29,7 +29,7 @@ const StatusBadge = ({ status }) => {
   );
 };
 
-const Details = ({ project }) => (
+const Details = ({ project, openPhone }) => (
   <div className="flex flex-col gap-3 @3xl:gap-4">
     <div className="flex items-center gap-2 flex-wrap">
       <StatusBadge status={project.status} />
@@ -39,6 +39,14 @@ const Details = ({ project }) => (
     </div>
 
     <DeviceFrame project={project} />
+    {project.playable && (
+      <button
+        onClick={openPhone}
+        className="self-center px-4 py-2 rounded-full bg-[#4be8ff] text-[#04121c] text-[11px] @3xl:text-[13px] font-semibold hover:bg-[#7df0ff] transition-colors"
+      >
+        Open it on the phone
+      </button>
+    )}
 
     <div>
       <h1 className="text-base @3xl:text-xl @6xl:text-2xl font-semibold text-[#e8f2ff] tracking-tight">
@@ -103,7 +111,7 @@ const Details = ({ project }) => (
   </div>
 );
 
-const ProjectView = ({ project }) => {
+const ProjectView = ({ project, openPhone }) => {
   const [showSource, setShowSource] = useState(false);
 
   return (
@@ -115,7 +123,7 @@ const ProjectView = ({ project }) => {
         </div>
         <div className="flex-1 h-full overflow-y-auto overscroll-contain hide-scrollbar">
           <div className="max-w-[760px] mx-auto px-6 py-5">
-            <Details project={project} />
+            <Details project={project} openPhone={openPhone} />
           </div>
         </div>
       </div>
@@ -123,7 +131,7 @@ const ProjectView = ({ project }) => {
       {/* narrow: preview first, source behind a toggle */}
       <div className="@5xl:hidden h-full overflow-y-auto overscroll-contain hide-scrollbar">
         <div className="px-3 @3xl:px-6 py-3 @3xl:py-5">
-          <Details project={project} />
+          <Details project={project} openPhone={openPhone} />
           <button
             onClick={() => setShowSource(s => !s)}
             className="mt-3 inline-flex items-center gap-1.5 font-mono text-[9.5px] @3xl:text-[10.5px] text-[#5d7290] hover:text-[#4be8ff] transition-colors"

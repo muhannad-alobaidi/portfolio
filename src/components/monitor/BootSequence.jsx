@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useRef, useState } from 'react';
+import { PROJECTS } from '../../constants/projects';
 
 /*
   Fast fake boot: terminal lines type in (~1.2s), a short flash, then the
@@ -8,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 const BOOT_LINES = [
   { text: 'muha-os v5.1.0 — developer workstation', c: 'head' },
   { text: '', c: 'out' },
-  { text: '[ ok ] mounting /dev/projects ............ 8 repos found', c: 'ok' },
+  { text: `[ ok ] mounting /dev/projects ............ ${PROJECTS.length} repos found`, c: 'ok' },
   { text: '[ ok ] loading muha-code ................. v2026.6.1', c: 'ok' },
   { text: '[ ok ] display :0 attached ............... 1920x1080 @ 144Hz', c: 'ok' },
   { text: '[ ok ] restoring last session ............ ~/projects', c: 'ok' },

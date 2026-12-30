@@ -14,12 +14,49 @@
     </script>
 
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/src/assets/logo.png" />
+    <link rel="icon" type="image/png" href="/src/assets/logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Muhannad Alobaidi</title>
+    <meta
+      name="description"
+      content="Muhannad Alobaidi, full-stack and mobile developer. An interactive 3D portfolio."
+    />
+    <meta name="theme-color" content="#02070d" />
+
+    <!-- linked here, not @imported from the CSS, so it isn't one request deeper
+         and doesn't hold up first paint; only the weights the site uses -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;900&display=swap"
+      media="print"
+      onload="this.media = 'all'"
+    />
+
+    <!-- start the models with the JS instead of after it has run and created a
+         renderer; low priority so they never delay the hero -->
+    <link rel="preload" as="fetch" href="/muha/muha.glb" crossorigin="anonymous" fetchpriority="low" />
+    <link rel="preload" as="fetch" href="/muha/desk.glb" crossorigin="anonymous" fetchpriority="low" />
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="background: #02070d">
+    <div id="root">
+      <!-- painted before any JS arrives; React replaces it with SplashScreen,
+           which sits on the same background -->
+      <div
+        style="
+          position: fixed;
+          inset: 0;
+          display: grid;
+          place-items: center;
+          color: rgba(75, 232, 255, 0.85);
+          font: 11px ui-monospace, Menlo, monospace;
+          letter-spacing: 4px;
+        "
+      >
+        MUHANNAD ALOBAIDI
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

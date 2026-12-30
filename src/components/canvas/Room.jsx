@@ -1,0 +1,91 @@
+/* eslint-disable react/prop-types */
+/* eslint-disable react/no-unknown-property */
+/*
+  The workstation: him, his desk, his phone, and the light they stand in. One
+  part of the World's scene; it only works while some of it can be seen.
+*/
+import { memo, useEffect, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import Muha from '../Muha2';
+import Desk from './Desk';
+import Phone from './Phone';
+import Character from './Character';
+import { CalloutTracker } from './Callouts';
+import RoomLight from './RoomLight';
+import Materialize from './Materialize';
+import { framing, paint } from '../world/page';
+import { sceneReady } from '../../utils/preloadScenes';
+
+// OrbitControls sets touch-action:none on the canvas when it connects;
+// restore vertical panning so the page can still be scrolled by touch
+const TouchScrollFix = () => {
+  const gl = useThree(state => state.gl);
+  const controls = useThree(state => state.controls);
+  useEffect(() => {
+    gl.domElement.style.touchAction = 'pan-y';
+  }, [gl, controls]);
+  return null;
+};
+
+const WARM_FRAMES = 3;
+
+const Room = ({ progress, monitor }) => {
+  const room = useRef(null);
+  const gl = useThree(s => s.gl);
+  const scene = useThree(s => s.scene);
+  const camera = useThree(s => s.camera);
+  const { back, look } = framing(useThree(s => s.size));
+
+  /*
+    Compile everything and draw a few frames now, while the splash is up and
+    the veil is down, so that no shader, texture or buffer is left to upload in
+    the middle of a scroll.
+  */
+  useEffect(() => {
+    gl.compile(scene, camera);
+    paint.warm = WARM_FRAMES;
+  }, [gl, scene, camera]);
+
+  useFrame(() => {
+    room.current.visible = paint.room > 0 || paint.warm > 0;
+    if (paint.warm > 0 && --paint.warm === 0) sceneReady.current = true;
+  });
+
+  return (
+    <>
+      <TouchScrollFix />
+      {/* the lights stay on: turning one off recompiles every material */}
+      <spotLight position={[-20, 50, 10]} angle={0.12} penumbra={1} />
+      <RoomLight />
+      <OrbitControls
+        makeDefault
+        // the point the camera orbits and keeps centered: raising Y aims
+        // the camera higher, which pushes the model lower in the frame
+        target={look}
+        enableZoom={false}
+        maxDistance={10 * back}
+        minDistance={7 * back}
+        maxPolarAngle={Math.PI / 3}
+        minPolarAngle={Math.PI / 3}
+        autoRotate
+        autoRotateSpeed={1}
+        enablePan={false}
+      />
+      <group ref={room}>
+        {/* the models build in rather than popping: hologram -> scan ->
+            textured. Materialize patches their materials in a layout effect,
+            before the compile above */}
+        <Materialize progress={progress}>
+          <Muha {...monitor} />
+          <Desk />
+          <Phone />
+        </Materialize>
+        <Character />
+        <CalloutTracker progress={progress} />
+      </group>
+    </>
+  );
+};
+
+export default memo(Room);

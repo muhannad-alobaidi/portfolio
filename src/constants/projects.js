@@ -7,6 +7,10 @@
   A project may carry a `gallery` of { src, label } screens instead of a
   single `image` — the phone frame turns that into a browsable carousel.
 
+  Kashfia Dashboard and Rowad Al Helool use drawn illustrations on purpose:
+  the real screens hold patient records and government data. Keep the Rowad
+  entry generic (no ministry or product names).
+
   TODO(muhannad): the Baity App + Dashboard entries still use generated
   mockup images (src/assets/projects/baity-app.svg, baity-dashboard.svg)
   and have no public links — drop real screenshots into src/assets/projects
@@ -30,6 +34,10 @@ import {
   temrinakWebsiteShot,
   temrinakDashboardShot,
   temrinakScreens,
+  kashfiaWebsiteShot,
+  kashfiaScreens,
+  kashfiaDashboard,
+  rowadGov,
 } from '../assets';
 
 export const LANG_META = {
@@ -44,6 +52,7 @@ export const LANG_META = {
 export const PROJECTS = [
   {
     id: 'temrinak-app',
+    playable: true, // runs on the 3D phone, see canvas/Phone.jsx
     file: 'app.tsx',
     folder: 'temrinak-platform',
     lang: 'tsx',
@@ -66,15 +75,15 @@ export const PROJECTS = [
     tech: ['React Native', 'Expo', 'TypeScript', 'tRPC', 'i18n', 'RTL'],
     image: temrinakScreens.home,
     gallery: [
-      { src: temrinakScreens.welcome, label: 'welcome · pick a language' },
       { src: temrinakScreens.home, label: 'home · today at a glance' },
+      { src: temrinakScreens.homeAr, label: 'home · in Arabic, right to left' },
+      { src: temrinakScreens.today, label: 'my day · water, meals, sleep, habits' },
       { src: temrinakScreens.program, label: 'program · week by week' },
-      { src: temrinakScreens.session, label: 'live session · log a set' },
+      { src: temrinakScreens.session, label: 'live session · log a set, rest' },
       { src: temrinakScreens.muscles, label: 'library · pick a muscle' },
-      { src: temrinakScreens.library, label: 'library · exercise grid' },
-      { src: temrinakScreens.addFood, label: 'nutrition · log a meal' },
-      { src: temrinakScreens.friends, label: 'social · friends & ranking' },
-      { src: temrinakScreens.trainers, label: 'social · find a trainer' },
+      { src: temrinakScreens.exercise, label: 'exercise · video & muscle map' },
+      { src: temrinakScreens.diet, label: 'nutrition · meals & macros' },
+      { src: temrinakScreens.food, label: 'nutrition · Iraqi food database' },
     ],
     links: { preview: 'https://temrinak.app', github: '' },
     devHost: 'expo start · temrinak',
@@ -130,6 +139,123 @@ export const PROJECTS = [
     devHost: 'admin.temrinak.local:5174',
   },
   {
+    id: 'rowad-al-helool',
+    file: 'gov-services.tsx',
+    folder: 'rowad-al-helool',
+    lang: 'tsx',
+    type: 'web',
+    title: 'Government e-Services',
+    client: 'Rowad Al Helool',
+    role: 'Frontend Developer',
+    year: '2026',
+    status: 'in development',
+    blurb: 'Digital government services — React & TanStack.',
+    description:
+      'My current team. Rowad Al Helool builds digital services for the Iraqi public sector: Arabic-first web platforms that move paper processes online, from guided citizen requests to records, documents and access management. I joined the frontend team in December 2026. The work is private, so this is an illustration rather than a screenshot.',
+    highlights: [
+      'Arabic-first, fully bilingual (RTL / LTR) interfaces',
+      'Guided multi-step service requests',
+      'Records, document and correspondence workflows',
+      'Fine-grained roles, policies and permissions',
+    ],
+    tech: [
+      'React',
+      'TypeScript',
+      'TanStack Start',
+      'TanStack Query',
+      'Tailwind',
+      'shadcn/ui',
+      'Zod',
+      'Bun',
+    ],
+    image: rowadGov,
+    links: { preview: '', github: '' },
+    devHost: 'gov-services.local:3000',
+  },
+  {
+    id: 'kashfia-app',
+    file: 'app.dart',
+    folder: 'kashfia-platform',
+    lang: 'dart',
+    type: 'mobile',
+    title: 'Kashfia App',
+    client: 'Kashfia',
+    role: 'Full-stack & Mobile Developer',
+    year: '2026',
+    status: 'live',
+    blurb: 'Telemedicine for Iraq — doctor and patient in one Flutter app.',
+    description:
+      'Kashfia (كشفية) brings the doctor to you: book a home visit in Baghdad, or consult online by chat and video call. One Flutter app serves both sides, and the role you sign in with decides whether you get the patient or the doctor experience. Live on the App Store and Google Play.',
+    highlights: [
+      'Doctor and patient roles in a single Flutter codebase',
+      'Video consultations that ring like a phone call (CallKit)',
+      'Real-time chat over SignalR, with push notifications',
+      'Home-visit booking, prescriptions and wallets',
+      'Arabic RTL and English throughout',
+    ],
+    tech: ['Flutter', 'Dart', 'Bloc', 'SignalR', 'Agora', 'Firebase'],
+    image: kashfiaScreens.specialties,
+    gallery: [
+      { src: kashfiaScreens.specialties, label: 'browse · specialties' },
+      { src: kashfiaScreens.request, label: 'consult · describe your case' },
+    ],
+    links: {
+      preview: 'https://apps.apple.com/iq/app/id6744322447',
+      github: '',
+    },
+    devHost: 'flutter run · kashfia',
+  },
+  {
+    id: 'kashfia-website',
+    file: 'website.vue',
+    folder: 'kashfia-platform',
+    lang: 'vue',
+    type: 'web',
+    title: 'Kashfia Website',
+    client: 'Kashfia',
+    role: 'Full-stack & Mobile Developer',
+    year: '2026',
+    status: 'live',
+    blurb: 'Public site plus a consultation room in the browser — Nuxt.',
+    description:
+      'The public face of Kashfia, and more than a brochure. Alongside services, doctors and pricing it holds a web consultation room: a patient opens a private link and chats or video-calls the doctor from the browser, with no app to install.',
+    highlights: [
+      'Web consultation room — chat and video, no install',
+      'Pre-rendered with Nuxt for speed and SEO',
+      'Prescription verification by QR code',
+      'Written in Iraqi Arabic, RTL-first',
+    ],
+    tech: ['Nuxt', 'Vue', 'TypeScript', 'SignalR', 'Agora', 'nginx'],
+    image: kashfiaWebsiteShot,
+    links: { preview: 'https://kashfia.co', github: '' },
+    devHost: 'kashfia.local:3000',
+  },
+  {
+    id: 'kashfia-dashboard',
+    file: 'dashboard.vue',
+    folder: 'kashfia-platform',
+    lang: 'vue',
+    type: 'web',
+    title: 'Kashfia Dashboard & API',
+    client: 'Kashfia',
+    role: 'Full-stack & Mobile Developer',
+    year: '2026',
+    status: 'in production',
+    blurb: 'Operations console and .NET services behind the platform.',
+    description:
+      'Where Kashfia is run: doctor verification, consultations, payouts, live support, and a call center that books on a caller’s behalf and sends payment links and reminders by WhatsApp or SMS. Behind it, a .NET core API and a separate real-time chat service. Shown as an illustration, because the real screens hold medical data.',
+    highlights: [
+      'Call center: booking wizard, payment links, reminders',
+      'Doctor onboarding and license review',
+      'Finance: wallets, payouts and local payment rails',
+      '.NET 8 API plus a real-time chat microservice',
+    ],
+    tech: ['Vue', 'Vuetify', 'TypeScript', '.NET 8', 'PostgreSQL', 'Redis', 'SignalR'],
+    image: kashfiaDashboard,
+    links: { preview: '', github: '' },
+    devHost: 'admin.kashfia.local:4200',
+  },
+  {
     id: 'baity-app',
     file: 'app.dart',
     folder: 'baity-platform',
@@ -142,7 +268,7 @@ export const PROJECTS = [
     status: 'in production',
     blurb: 'Cross-platform real-estate app built with Flutter.',
     description:
-      'The Baity platform in your pocket — a cross-platform mobile app built with Flutter for iOS and Android. Property listings with rich search and filtering, saved favourites and a smooth Arabic-first experience, backed by a C#/ASP.NET API. I lead the frontend team shipping it.',
+      'The Baity platform in your pocket — a cross-platform mobile app built with Flutter for iOS and Android. Property listings with rich search and filtering, saved favourites and a smooth Arabic-first experience, backed by a C#/ASP.NET API. I led the frontend team shipping it.',
     highlights: [
       'One Flutter codebase → iOS + Android',
       'Arabic-first UI with full RTL support',
@@ -192,12 +318,12 @@ export const PROJECTS = [
     status: 'in production',
     blurb: 'Admin & analytics dashboard for the Baity platform.',
     description:
-      'The control room of the Baity platform — an admin dashboard where listings, agents and content are managed. KPI overviews, charts and data tables built on Vue/Nuxt with role-based access, talking to the C#/ASP.NET backend. Built and maintained by the frontend team I lead.',
+      'The control room of the Baity platform — an admin dashboard where listings, agents and content are managed. KPI overviews, charts and data tables built on Vue/Nuxt with role-based access, talking to the C#/ASP.NET backend. Built and maintained by the frontend team I led.',
     highlights: [
       'Listings, agents & content management',
       'KPI cards, charts and data tables',
       'Role-based access control',
-      'Leading a team of 2 frontend devs',
+      'Led a team of 2 frontend devs',
     ],
     tech: ['Vue', 'Nuxt', 'TypeScript', 'REST API', 'Charts'],
     image: baityDashboard,
@@ -396,7 +522,13 @@ export const PROJECTS = [
 ];
 
 /* explorer tree: folders in display order, root files last */
-export const FOLDERS = ['temrinak-platform', 'baity-platform', 'client-work'];
+export const FOLDERS = [
+  'rowad-al-helool',
+  'temrinak-platform',
+  'kashfia-platform',
+  'baity-platform',
+  'client-work',
+];
 
 export const projectsInFolder = folder =>
   PROJECTS.filter(p => p.folder === folder);

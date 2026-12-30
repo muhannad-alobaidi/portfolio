@@ -168,8 +168,8 @@ const Terminal = ({ signal, openProject, openReadme, closeUi, defaultCollapsed }
             txt('out', '  muhannad alobaidi — full-stack & mobile developer'),
           ]),
           line([
-            txt('dim', '  lead frontend @ '),
-            txt('neon', 'Baity'),
+            txt('dim', '  frontend @ '),
+            txt('neon', 'Rowad Al Helool'),
             txt('dim', ' · Vue/Nuxt · Flutter · React · AI'),
           ])
         );

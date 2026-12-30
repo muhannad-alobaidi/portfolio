@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useProgress } from '@react-three/drei';
+import { sceneReady } from '../utils/preloadScenes';
 
 /*
   Boot splash: a small rotating wireframe core with a neon progress ring,
@@ -8,6 +9,9 @@ import { useProgress } from '@react-three/drei';
   drei useProgress — covers the gltf model + HDR environment). Dissolves
   with a flash once everything is loaded.
 */
+
+const MIN_WAIT = 1200; // ms, long enough not to flash
+const MAX_WAIT = 5000;
 
 const BOOT_LINES = [
   [0, 'INITIALIZING NEURAL LINK'],
@@ -57,31 +61,36 @@ function rot3(p, ax, ay) {
 }
 
 const SplashScreen = () => {
-  const { progress } = useProgress();
   const [gone, setGone] = useState(false);
   const [shown, setShown] = useState(0); // monotonic displayed progress
   const canvasRef = useRef(null);
   const shownRef = useRef(0);
   const bootAt = useRef(performance.now());
 
-  // displayed progress never regresses (the manager restarts as new items queue)
-  useEffect(() => {
-    setShown(s => {
-      const v = Math.max(s, Math.round(progress));
-      shownRef.current = v;
-      return v;
-    });
-  }, [progress]);
+  /*
+    Polls the loading store instead of subscribing to it. three reports every
+    texture as it finishes, dozens inside one tick when a model unpacks, and
+    each was a synchronous re-render (React aborted with "Maximum update depth").
 
-  // dismiss once fully loaded (with a minimum dwell), or after a safety cap
+    The displayed number never regresses: the manager restarts as items queue.
+    Dismisses once the workstation is loaded and warmed up, or after MAX_WAIT:
+    the hero needs none of it, so a slow connection shouldn't be held here.
+  */
   useEffect(() => {
     const tick = setInterval(() => {
       const elapsed = performance.now() - bootAt.current;
-      if ((shownRef.current >= 100 && elapsed > 1900) || elapsed > 15000) {
+      const v = Math.max(
+        shownRef.current,
+        Math.round(useProgress.getState().progress)
+      );
+      shownRef.current = v;
+      setShown(v);
+      const ready = v >= 100 && sceneReady.current && elapsed > MIN_WAIT;
+      if (ready || elapsed > MAX_WAIT) {
         setGone(true);
         clearInterval(tick);
       }
-    }, 150);
+    }, 100);
     return () => clearInterval(tick);
   }, []);
 

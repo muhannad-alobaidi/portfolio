@@ -1,0 +1,26 @@
+/*
+  The brain engine draws its labels and nodes on a flat canvas; what is made of
+  light sits behind that in the World's scene. The engine writes here, every
+  frame, where that light belongs. CSS pixels.
+*/
+export const glyphTracker = {
+  current: { active: false, alpha: 0, scale: 1, anchors: [], hot: -1, kick: 0 },
+};
+export const coreTracker = {
+  current: {
+    x: 0,
+    y: 0,
+    scale: 1, // how close it is...
+    fit: 1, // ...times what a small window leaves of it
+    alpha: 0,
+    rx: 0,
+    ry: 0,
+    activity: 0,
+    hover: -1, // the node under the cursor
+    side: 0, // the half under it: -1 left, 1 right
+    mx: -1e4, // the cursor itself
+    my: -1e4,
+    kick: false, // it was clicked
+    lit: new Set(),
+  },
+};

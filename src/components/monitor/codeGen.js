@@ -25,6 +25,9 @@ const pascal = s =>
 
 const pathOf = p => `~/projects/${p.folder ? `${p.folder}/` : ''}${p.file}`;
 
+/* 'kashfia-platform' -> 'kashfia': the package its files import from */
+const scopeOf = p => (p.folder || 'muha').split('-')[0];
+
 const chunk = (arr, n) => {
   const out = [];
   for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
@@ -42,7 +45,7 @@ const strListLines = (items, indent) =>
 const dartSource = p => [
   [cm(`// ${pathOf(p)}`)],
   [cm(`// ${p.blurb}`)],
-  [kw('import'), id(' '), str('package:baity/platform.dart'), pn(';')],
+  [kw('import'), id(' '), str(`package:${scopeOf(p)}/platform.dart`), pn(';')],
   [],
   [
     kw('class'),
@@ -150,7 +153,7 @@ const vueSource = p => [
     id(' '),
     kw('from'),
     id(' '),
-    str('@baity/meta'),
+    str(`@${scopeOf(p)}/meta`),
     pn(';'),
   ],
   [],

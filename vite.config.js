@@ -19,7 +19,6 @@ export default defineConfig({
             return 'three';
           }
           if (id.includes('@react-three')) return 'react-three';
-          if (id.includes('@tsparticles')) return 'tsparticles';
         },
       },
     },

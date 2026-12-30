@@ -6,6 +6,7 @@ import {
   projectsInFolder,
   rootProjects,
   LANG_META,
+  PROJECTS,
 } from '../../constants/projects';
 
 /*
@@ -123,7 +124,7 @@ const Explorer = ({ open, activeTab, openProject, openReadme }) => {
       </div>
 
       <div className="px-3 py-2 border-t border-[#1b2a42] text-[9px] font-mono text-[#46587a]">
-        8 repos · all shipped ✓
+        {PROJECTS.length} repos
       </div>
     </div>
   );

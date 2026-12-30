@@ -13,7 +13,7 @@
   Usage: npm run assets:models
 */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, statSync, existsSync, copyFileSync } from 'node:fs';
+import { mkdirSync, statSync, existsSync } from 'node:fs';
 
 const GLTFPACK = 'tools/gltfpack';
 const SRC = 'assets-src';
@@ -61,29 +61,50 @@ const PACK_FLAGS = [
   '-tj', '8',
 ];
 
-const models = [
-  // muha.glb carries the hidden PC tower + desk slab and a dead mixamo clip
-  { name: 'muha.glb', strip: true },
-  // desk.glb has nothing hidden — compression only
-  { name: 'desk.glb', strip: false },
+/*
+  The desk is loaded as one <primitive> and nothing looks inside it by name, so
+  it can take everything PACK_FLAGS has to forgo for muha.glb: quantized
+  positions/UVs, and merged meshes (no -kn), which also cuts draw calls.
+
+  -si/-se   it is set dressing seen from metres away, yet its laptop alone was
+            403k triangles — over half of the entire scene
+  -tl normal 512  the normal maps are UASTC and made up most of the download
+*/
+const DESK_FLAGS = [
+  '-km',
+  '-cc',
+  '-si', '0.2',
+  '-se', '0.01',
+  '-tc', 'color,attrib',
+  '-tu', 'normal',
+  '-tl', '1024',
+  '-tl', 'normal', '512',
+  '-tj', '8',
 ];
 
-for (const { name, strip } of models) {
+const models = [
+  // muha.glb carries the hidden PC tower + desk slab and a dead mixamo clip
+  { name: 'muha.glb', prepare: 'scripts/strip-model.mjs', flags: PACK_FLAGS },
+  // desk.glb has nothing hidden, but one transmissive material (see script)
+  {
+    name: 'desk.glb',
+    prepare: 'scripts/strip-transmission.mjs',
+    flags: DESK_FLAGS,
+  },
+];
+
+for (const { name, prepare, flags } of models) {
   const src = `${SRC}/${name}`;
   const staged = `${CACHE}/${name.replace('.glb', '.stripped.glb')}`;
   const out = `${OUT}/${name}`;
 
   console.log(`\n${name}  (${mb(src)}MB)`);
 
-  if (strip) {
-    process.env.EMIT_REMOVED = `${CACHE}/removed.json`;
-    run('node', ['scripts/strip-model.mjs', src, staged]);
-    console.log(`  stripped -> ${mb(staged)}MB`);
-  } else {
-    copyFileSync(src, staged);
-  }
+  process.env.EMIT_REMOVED = `${CACHE}/removed.json`;
+  run('node', [prepare, src, staged]);
+  console.log(`  prepared -> ${mb(staged)}MB`);
 
-  run(GLTFPACK, ['-i', staged, '-o', out, ...PACK_FLAGS]);
+  run(GLTFPACK, ['-i', staged, '-o', out, ...flags]);
   console.log(`  packed   -> ${mb(out)}MB`);
 }
 
