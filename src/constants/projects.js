@@ -61,11 +61,12 @@ export const PROJECTS = [
     client: 'Personal product',
     role: 'Founder & Solo Developer',
     year: '2026',
-    status: 'in development',
+    status: 'live',
     blurb: 'The Iraqi fitness app — React Native & Expo.',
     description:
       'My own product, built end to end. Temrinak (تمرينك — “your workout”) is a fitness app that actually speaks Iraqi: over a thousand illustrated exercises, set-by-set logging with a live session timer, calorie tracking against a database of Iraqi food, coach-built programs, and friends to compete with. Written in Iraqi dialect first, with English and Kurdish alongside.',
     highlights: [
+      'About 10,000 users — 4,500 in the first month',
       'Iraqi-dialect Arabic UI — plus English & Kurdish',
       '1,000+ illustrated exercises with muscle maps',
       'Set-by-set logging with a live session timer',
