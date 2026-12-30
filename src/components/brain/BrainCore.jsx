@@ -1,13 +1,14 @@
 /* eslint-disable react/prop-types */
 /*
   The part of the brain section that lives in the World's scene: the brain
-  itself, and the contact icons made of particles.
+  itself, the ring of projects, and the contact icons made of particles.
 */
 import { useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import { BRAIN_GRAPH } from './brainData';
 import TwinBrain from './TwinBrain';
 import GlyphField from './GlyphField';
+import ProjectRing from './ProjectRing';
 
 // icons of the glyph nodes (contact channels), in node order
 const ICONS = (
@@ -15,6 +16,8 @@ const ICONS = (
 )
   .filter(n => n.particleIcon)
   .map(n => n.particleIcon);
+
+const PROJECTS = BRAIN_GRAPH.children.find(c => c.ring).children;
 
 const BrainCore = ({ progress }) => {
   const group = useRef(null);
@@ -27,6 +30,7 @@ const BrainCore = ({ progress }) => {
   return (
     <group ref={group}>
       <TwinBrain progress={progress} nodes={BRAIN_GRAPH.children} />
+      <ProjectRing leaves={PROJECTS} progress={progress} />
       {ICONS.length > 0 && <GlyphField icons={ICONS} />}
     </group>
   );

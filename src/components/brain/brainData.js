@@ -5,6 +5,9 @@
   brainText.js; this adds the images:
     orbiters      logos that circle the core while a node's view is open
     particleIcon  glyph a contact node is drawn as
+    logos         what circles a leaf while it is open, from its tags
+    project       its entry in constants/projects: title, highlights, picture
+    group, short  the product it belongs to, and which part of that it is
 */
 import {
   reactjs,
@@ -39,6 +42,7 @@ import {
   email,
   phone,
 } from '../../assets';
+import { PROJECTS } from '../../constants/projects';
 import { BRAIN_GRAPH as TEXT } from './brainText.js';
 
 const ORBITERS = {
@@ -74,6 +78,68 @@ const ORBITERS = {
   ],
 };
 const GLYPHS = { LINKEDIN: linkedin, EMAIL: email, PHONE: phone };
+const LOGOS = {
+  React: reactjs,
+  'Next.js': nextjs,
+  Vue: vue,
+  Nuxt: nuxt,
+  JavaScript: javascript,
+  TypeScript: typescript,
+  Redux: redux,
+  Tailwind: tailwind,
+  HTML: html,
+  CSS: css,
+  Flutter: flutter,
+  Dart: dart,
+  'React Native': reactnative,
+  'Node.js': nodejs,
+  PHP: php,
+  'C#': cs,
+  '.NET': dotnet,
+  'ASP.NET': dotnet,
+  Python: python,
+  Django: django,
+  SQL: sql,
+  MongoDB: mongodb,
+  AWS: aws,
+  Docker: docker,
+  Git: git,
+  WordPress: wordpress,
+  'Headless CMS': wordpress,
+  Figma: figma,
+  Storybook: storybook,
+  GSAP: gsap,
+};
+/* a project's node -> its id in constants/projects, its product, its part */
+const PRODUCTS = {
+  'TEMRINAK APP': ['temrinak-app', 'Temrinak', 'App'],
+  'TEMRINAK WEB': ['temrinak-website', 'Temrinak', 'Website'],
+  'TEMRINAK ADMIN': ['temrinak-admin', 'Temrinak', 'Admin'],
+  'GOV E-SERVICES': ['rowad-al-helool', 'Government e-services'],
+  'KASHFIA APP': ['kashfia-app', 'Kashfia', 'App'],
+  'KASHFIA WEB': ['kashfia-website', 'Kashfia', 'Website'],
+  'KASHFIA ADMIN': ['kashfia-dashboard', 'Kashfia', 'Dashboard'],
+  'BAITY APP': ['baity-app', 'Baity', 'App'],
+  'BAITY WEB': ['baity-website', 'Baity', 'Website'],
+  'BAITY ADMIN': ['baity-dashboard', 'Baity', 'Dashboard'],
+  'FINNAIR CARGO': ['finnair-cargo', 'Finnair', 'Cargo'],
+  'FINNAIR.COM': ['finnair', 'Finnair', 'Website'],
+  SALOMAA: ['salomaa', 'Salomaa'],
+  LAGERBLAD: ['lagerblad', 'LagerBlad'],
+  SOLARFOODS: ['solarfoods', 'Solar Foods'],
+  'SEK RENEWAL': ['sek', 'SEK'],
+  'THIS SITE': ['portfolio', 'This site'],
+};
+const pictures = leaf => {
+  const logos = [...new Set((leaf.tags || []).map(t => LOGOS[t]).filter(Boolean))];
+  const [id, group, short] = PRODUCTS[leaf.label] || [];
+  return {
+    ...leaf,
+    ...(logos.length && { logos }),
+    ...(GLYPHS[leaf.label] && { particleIcon: GLYPHS[leaf.label] }),
+    ...(id && { project: PROJECTS.find(p => p.id === id), group, short }),
+  };
+};
 
 export const BRAIN_GRAPH = {
   ...TEXT,
@@ -95,12 +161,8 @@ export const BRAIN_GRAPH = {
   children: TEXT.children.map(node => ({
     ...node,
     ...(ORBITERS[node.label] && { orbiters: ORBITERS[node.label] }),
-    ...(node.children && {
-      children: node.children.map(leaf =>
-        GLYPHS[leaf.label]
-          ? { ...leaf, particleIcon: GLYPHS[leaf.label] }
-          : leaf
-      ),
-    }),
+    ...(node.children && { children: node.children.map(pictures) }),
+    // its leaves are pictures on a ring, not dots around a core
+    ...(node.label === 'PROJECTS' && { ring: true }),
   })),
 };

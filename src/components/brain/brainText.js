@@ -3,6 +3,7 @@
   the drawn version; api/ask.js reads this file as it is, so the AI can never
   know more, or something else, than what the site shows.
 */
+/* `made`: what came out of a job, by the names under PROJECTS. */
 export const BRAIN_GRAPH = {
   label: 'NEURAL INDEX',
   sub: 'muhannad · alobaidi',
@@ -95,43 +96,47 @@ export const BRAIN_GRAPH = {
       stat: '2021 — present',
       children: [
         {
-          label: 'FRONTEND DEV',
-          sub: 'Rowad Al Helool',
+          label: 'ROWAD AL HELOOL',
+          sub: 'frontend dev',
+          made: ['GOV E-SERVICES'],
           info: 'Frontend on digital services for the Iraqi public sector — Arabic-first platforms for requests, records and access management.',
           stat: 'DEC 2026 — PRESENT · Baghdad',
           tags: ['React', 'TypeScript', 'TanStack', 'Tailwind', 'RTL'],
         },
         {
-          label: 'FULL-STACK DEV',
-          sub: 'Kashfia',
+          label: 'KASHFIA',
+          sub: 'full-stack & mobile dev',
+          made: ['KASHFIA APP', 'KASHFIA WEB', 'KASHFIA ADMIN'],
           info: 'Full-stack and mobile development on a telemedicine platform — Flutter app, Nuxt site with a web consultation room, Vue dashboard and .NET services.',
           stat: 'FEB 2026 — PRESENT · Baghdad',
           tags: ['Flutter', 'Nuxt', 'Vue', '.NET', 'SignalR', 'PostgreSQL'],
         },
         {
-          label: 'LEAD FRONTEND',
-          sub: 'Baity',
+          label: 'BAITY',
+          sub: 'lead frontend dev',
+          made: ['BAITY APP', 'BAITY WEB', 'BAITY ADMIN'],
           info: 'Led a team of 2 frontend developers on the Baity platform — website, dashboard and Flutter mobile app — with backend support in C#/ASP.NET.',
           stat: 'FEB 2026 — NOV 2026 · Baghdad',
           tags: ['Vue', 'Nuxt', 'Flutter', 'Dart', 'C#', 'ASP.NET', 'Leadership'],
         },
         {
-          label: 'FRONTEND DEV',
-          sub: 'SEK Oy',
+          label: 'SEK · FRONTEND',
+          sub: 'frontend dev',
           info: 'Led technical development of complex web applications and built AI-powered tools with LLMs, prompt engineering and MCPs.',
           stat: 'NOV 2024 — SEP 2025 · Helsinki',
           tags: ['React', 'Next.js', 'React Native', 'TypeScript', 'Tailwind', 'LLMs', 'CI/CD'],
         },
         {
-          label: 'WEB DEV',
-          sub: 'SEK Oy',
+          label: 'SEK · WEB',
+          sub: 'web dev',
+          made: ['FINNAIR CARGO', 'FINNAIR.COM', 'SALOMAA', 'LAGERBLAD', 'SOLARFOODS', 'SEK RENEWAL'],
           info: 'Built and deployed client web projects and internal tooling; improved performance, SEO and component architecture across sites.',
           stat: 'SEP 2021 — NOV 2024 · Helsinki',
           tags: ['React', 'Next.js', 'WordPress', 'PHP', 'SCSS', 'SEO'],
         },
         {
-          label: 'TRAINEE',
-          sub: 'SEK Oy',
+          label: 'SEK · TRAINEE',
+          sub: 'trainee',
           info: 'Built landing pages, small websites and UI elements in vanilla HTML/CSS/JS; maintained Node.js applications.',
           stat: 'MAR 2021 — SEP 2021 · Helsinki',
           tags: ['JavaScript', 'HTML', 'CSS', 'Node.js'],
@@ -141,7 +146,7 @@ export const BRAIN_GRAPH = {
     {
       label: 'PROJECTS',
       sub: 'selected work',
-      info: 'A few things shipped into the world — most open in a new tab.',
+      info: 'A few things shipped into the world.',
       stat: '17 highlighted',
       children: [
         {
@@ -321,28 +326,25 @@ export const BRAIN_GRAPH = {
     {
       label: 'CONTACT',
       sub: 'open a channel',
-      info: 'Direct links — click a node to transmit.',
+      info: 'Three ways to reach me.',
       stat: '3 channels',
       children: [
         {
           label: 'LINKEDIN',
           sub: 'professional link',
-          info: 'linkedin.com/in/muhannad-alobaidi — click to open the profile.',
-          stat: '▸ opens in new tab',
+          info: 'linkedin.com/in/muhannad-alobaidi',
           href: 'https://www.linkedin.com/in/muhannad-alobaidi/',
         },
         {
           label: 'EMAIL',
           sub: 'direct transmission',
-          info: 'muhannad.alobaidi@yahoo.com — click to compose.',
-          stat: '▸ opens mail client',
+          info: 'muhannad.alobaidi@yahoo.com',
           href: 'mailto:muhannad.alobaidi@yahoo.com',
         },
         {
           label: 'PHONE',
           sub: 'voice channel',
-          info: '+964 777 662 1774 — click to call.',
-          stat: '▸ tel link',
+          info: '+964 777 662 1774',
           href: 'tel:+9647776621774',
         },
       ],

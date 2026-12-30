@@ -24,3 +24,5 @@ export const coreTracker = {
     lit: new Set(),
   },
 };
+/* the ring of projects (ring.js), once there has been one */
+export const ringTracker = { current: null };

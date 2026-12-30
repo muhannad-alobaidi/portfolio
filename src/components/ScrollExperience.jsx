@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import World from './world/World';
 import { sceneReady } from '../utils/preloadScenes';
 import { setWind } from '../utils/sound';
+import { onStep } from '../utils/steps';
 import ErrorBoundary from './ErrorBoundary';
 import HeroRole from './HeroRole';
 import {
@@ -49,26 +50,8 @@ const SETTLED = 5e-4;
 // no wheel or scroll event for this long means the gesture is over
 const QUIET = 160;
 
-/*
-  However hard you scroll, you go one scene on. The wheel, a finger and the keys
-  never move the page themselves: a gesture asks for one step, and nothing else
-  is listened to until the camera is nearly there.
-*/
-const NEAR = 0.15; // in scenes
-const SWIPE = 36; // px a finger has to travel
-
-/* something that scrolls by itself, or is typed into, keeps its own input */
-const keeps = el => {
-  for (; el && el !== document.body; el = el.parentElement) {
-    if (el.matches?.('input, textarea, select, [contenteditable="true"]')) return true;
-    if (
-      el.scrollHeight > el.clientHeight + 1 &&
-      /auto|scroll/.test(getComputedStyle(el).overflowY)
-    )
-      return true;
-  }
-  return false;
-};
+// how near the camera has to be, in scenes, before it takes another step
+const NEAR = 0.15;
 const locked = () => document.body.classList.contains('no-scroll');
 
 const wrap = p => ((p % SECTIONS) + SECTIONS) % SECTIONS;
@@ -228,62 +211,6 @@ const ScrollExperience = () => {
       window.scrollTo({ top: (at + way) * vh, behavior: 'smooth' });
     };
 
-    // One push of a wheel or trackpad is a long run of events, the last second
-    // or so of it only momentum. A new push starts after a silence, or where
-    // the deltas, which only ever die down, suddenly grow.
-    let wheelAt = -1e9;
-    let level = 0;
-    let used = false;
-    let pushed = 0;
-    const onWheel = e => {
-      if (e.ctrlKey || locked() || keeps(e.target)) return;
-      e.preventDefault();
-      const now = performance.now();
-      const delta = e.deltaY * (e.deltaMode ? 16 : 1);
-      const size = Math.abs(delta);
-      if (now - wheelAt > QUIET || delta * pushed < 0 || (size > 30 && size > level * 2.5)) {
-        used = false;
-        pushed = 0;
-      }
-      wheelAt = now;
-      level += (size - level) * 0.3;
-      pushed += delta;
-      if (used || Math.abs(pushed) < 4 || size < Math.abs(e.deltaX)) return;
-      used = true;
-      step(Math.sign(pushed));
-    };
-
-    let finger = null;
-    const onTouchStart = e => {
-      const t = e.touches[0];
-      finger =
-        e.touches.length > 1 || locked() || keeps(e.target)
-          ? null
-          : { x: t.clientX, y: t.clientY };
-    };
-    const onTouchMove = e => {
-      // the robot, while it is being dragged, has already claimed it
-      if (!finger || e.defaultPrevented || locked()) return;
-      const dx = finger.x - e.touches[0].clientX;
-      const dy = finger.y - e.touches[0].clientY;
-      if (Math.abs(dy) <= Math.abs(dx)) return;
-      if (e.cancelable) e.preventDefault();
-      if (Math.abs(dy) < SWIPE) return;
-      if (finger.done) return;
-      finger.done = true;
-      step(Math.sign(dy));
-    };
-
-    const KEYS = { ArrowDown: 1, PageDown: 1, ' ': 1, ArrowUp: -1, PageUp: -1 };
-    const onKey = e => {
-      const way = KEYS[e.key];
-      if (!way || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (locked() || keeps(e.target)) return;
-      if (e.key === ' ' && e.target.closest?.('button, a')) return;
-      e.preventDefault();
-      if (!e.repeat) step(e.key === ' ' && e.shiftKey ? -1 : way);
-    };
-
     readTarget();
     shown = target; // no opening slide if reloaded mid-page
     progress.current = wrap(shown);
@@ -292,17 +219,11 @@ const ScrollExperience = () => {
 
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
-    window.addEventListener('wheel', onWheel, { passive: false });
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
-    window.addEventListener('keydown', onKey);
+    const stop = onStep({ blocked: locked, step });
     return () => {
       cancelAnimationFrame(raf);
       clearTimeout(quietTimer);
-      window.removeEventListener('wheel', onWheel);
-      window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('keydown', onKey);
+      stop();
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
