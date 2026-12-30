@@ -28,7 +28,8 @@ const knowledge = BRAIN_GRAPH.children
     for (const n of category.children || [])
       lines.push(
         `- ${category.label} / ${n.label} (${n.sub}). ${n.info} [${n.stat || ''}]` +
-          (n.tags ? ` Uses: ${n.tags.join(', ')}.` : '') +
+          (n.tags ? ` Uses: ${[...n.tags, ...(n.also || [])].join(', ')}.` : '') +
+          (n.skills ? ` ${n.skills.map(s => `${s.name}: ${s.proof}`).join(' ')}` : '') +
           (n.href ? ` Link: ${n.href}` : '')
       );
     return lines.join('\n');

@@ -3,16 +3,16 @@
   core; clicking one dives into its sub-brain. Leaf nodes show a hover card
   (info/stat/tags) and may open a link on click (href). The words live in
   brainText.js; this adds the images:
-    orbiters      logos that circle the core while a node's view is open
     particleIcon  glyph a contact node is drawn as
     logos         what circles a leaf while it is open, from its tags
+    logoOf        the same by name, for the stars the skills are made of
     project       its entry in constants/projects: title, highlights, picture
     name          of the company, for a job
     group, short  the product it belongs to, and which part of that it is
 */
 import {
   reactjs,
-  nextjs,
+  next,
   javascript,
   typescript,
   redux,
@@ -39,6 +39,24 @@ import {
   mongodb,
   reactnative,
   gsap,
+  postgresql,
+  redis,
+  firebase,
+  vite,
+  sass,
+  threejs,
+  expo,
+  hono,
+  kubernetes,
+  cloudflare,
+  nginx,
+  tensorflow,
+  pytorch,
+  unity,
+  photoshop,
+  jira,
+  clickup,
+  github,
   linkedin,
   email,
   phone,
@@ -46,42 +64,10 @@ import {
 import { PROJECTS } from '../../constants/projects';
 import { BRAIN_GRAPH as TEXT } from './brainText.js';
 
-const ORBITERS = {
-  SKILLS: [
-    reactjs,
-    nextjs,
-    vue,
-    nuxt,
-    javascript,
-    typescript,
-    redux,
-    tailwind,
-    html,
-    css,
-    flutter,
-    dart,
-    reactnative,
-    nodejs,
-    php,
-    cs,
-    dotnet,
-    python,
-    django,
-    sql,
-    mongodb,
-    aws,
-    docker,
-    git,
-    wordpress,
-    figma,
-    storybook,
-    gsap,
-  ],
-};
 const GLYPHS = { LINKEDIN: linkedin, EMAIL: email, PHONE: phone };
 const LOGOS = {
   React: reactjs,
-  'Next.js': nextjs,
+  'Next.js': next,
   Vue: vue,
   Nuxt: nuxt,
   JavaScript: javascript,
@@ -110,6 +96,25 @@ const LOGOS = {
   Figma: figma,
   Storybook: storybook,
   GSAP: gsap,
+  Vite: vite,
+  Sass: sass,
+  SCSS: sass,
+  'three.js': threejs,
+  Expo: expo,
+  Firebase: firebase,
+  PostgreSQL: postgresql,
+  Redis: redis,
+  Hono: hono,
+  Kubernetes: kubernetes,
+  Cloudflare: cloudflare,
+  nginx,
+  TensorFlow: tensorflow,
+  PyTorch: pytorch,
+  Unity: unity,
+  Photoshop: photoshop,
+  Jira: jira,
+  ClickUp: clickup,
+  'GitHub Actions': github,
 };
 /* a project's node -> its id in constants/projects, its product, its part */
 const PRODUCTS = {
@@ -171,8 +176,12 @@ export const BRAIN_GRAPH = {
   ],
   children: TEXT.children.map(node => ({
     ...node,
-    ...(ORBITERS[node.label] && { orbiters: ORBITERS[node.label] }),
     ...(node.children && { children: node.children.map(pictures) }),
+    // its leaves are constellations
+    ...(node.label === 'SKILLS' && {
+      stars: true,
+      children: node.children.map(leaf => ({ ...leaf, logoOf: LOGOS })),
+    }),
     // its leaves are pictures on a ring, not dots around a core
     ...(node.label === 'PROJECTS' && { ring: true }),
     // and these stand along a road through time

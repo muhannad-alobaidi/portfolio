@@ -63,6 +63,14 @@ const ALIASES = {
   cloud: ['aws'],
   team: ['leadership', 'led'],
   lead: ['leadership', 'led'],
+  test: ['testing'],
+  tests: ['testing'],
+  accessible: ['accessibility'],
+  a11y: ['accessibility'],
+  scale: ['scaling'],
+  payments: ['transactions'],
+  bookings: ['booking'],
+  database: ['decisions'],
 };
 const SKIP = new Set(
   'a an and any are as at be been can could did do does for from had has have he his how i in is it its me my of on or some tell that the them they this to use used using was what when where which will with with working would you your about know muhannad ever much many there most best'.split(
@@ -87,7 +95,7 @@ const ENTRIES = BRAIN_GRAPH.children.flatMap(category =>
 ).map(e => ({
   ...e,
   name: new Set(words(`${e.node.label} ${e.node.sub}`)),
-  tags: new Set(words((e.node.tags || []).join(' '))),
+  tags: new Set(words([...(e.node.tags || []), ...(e.node.skills || []).map(s => s.name)].join(' '))),
   info: new Set(words(`${e.node.info} ${e.node.stat || ''}`)),
 }));
 

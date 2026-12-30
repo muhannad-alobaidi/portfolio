@@ -14,10 +14,11 @@ import redux from './tech/redux.png';
 import tailwind from './tech/tailwind.png';
 import typescript from './tech/typescript.png';
 import nextjs from './tech/next-js.svg';
+import next from './tech/next.svg';
 import wordpress from './tech/wordpress.svg';
 import php from './tech/php.svg';
 import storybook from './tech/storybook.svg';
-import aws from './tech/AWS.png';
+import aws from './tech/aws.svg';
 import cs from './tech/c-sharp.png';
 import dotnet from './tech/dotnet.png';
 import sql from './tech/sql.svg';
@@ -31,6 +32,24 @@ import django from './tech/django.svg';
 import mongodb from './tech/mongodb.svg';
 import reactnative from './tech/reactnative.svg';
 import gsap from './tech/gsap.svg';
+import postgresql from './tech/postgresql.svg';
+import redis from './tech/redis.svg';
+import firebase from './tech/firebase.svg';
+import vite from './tech/vite.svg';
+import sass from './tech/sass.svg';
+import threejs from './tech/threejs.svg';
+import expo from './tech/expo.svg';
+import hono from './tech/hono.svg';
+import kubernetes from './tech/kubernetes.svg';
+import cloudflare from './tech/cloudflare.svg';
+import nginx from './tech/nginx.svg';
+import tensorflow from './tech/tensorflow.svg';
+import pytorch from './tech/pytorch.svg';
+import unity from './tech/unity.svg';
+import photoshop from './tech/photoshop.svg';
+import jira from './tech/jira.svg';
+import clickup from './tech/clickup.svg';
+import github from './tech/github.svg';
 
 import linkedin from './someIcons/linkedin.png';
 import email from './someIcons/email.png';
@@ -95,6 +114,24 @@ import photoHood from './147.webp';
 import gymPixel from './3989.webp'; // pixel-art gym character
 
 export {
+  postgresql,
+  redis,
+  firebase,
+  vite,
+  sass,
+  threejs,
+  expo,
+  hono,
+  kubernetes,
+  cloudflare,
+  nginx,
+  tensorflow,
+  pytorch,
+  unity,
+  photoshop,
+  jira,
+  clickup,
+  github,
   logo,
   menu,
   close,
@@ -107,6 +144,7 @@ export {
   nodejs,
   reactjs,
   nextjs,
+  next,
   redux,
   tailwind,
   storybook,

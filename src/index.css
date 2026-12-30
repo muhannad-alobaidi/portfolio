@@ -535,9 +535,42 @@ nav,
   text-transform: uppercase;
 }
 .node-detail :focus-visible,
-.node-bar :focus-visible {
+.node-bar :focus-visible,
+.sky-switch :focus-visible {
   outline: 1.5px solid var(--color-neon);
   outline-offset: -1px;
+}
+.node-skills {
+  margin-top: 12px;
+}
+.node-skills button {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.45;
+  transition: background-color 0.25s;
+}
+.node-skills button:hover {
+  background: rgb(75 232 255 / 0.07);
+}
+.node-skills button[aria-pressed='true'] {
+  background: rgb(75 232 255 / 0.13);
+}
+.node-skills b {
+  color: #fff;
+  font-weight: 500;
+}
+.node-skills em {
+  margin-left: 8px;
+  color: var(--color-neon);
+  font-style: normal;
+  font-size: 12.5px;
+}
+.node-skills span {
+  display: block;
+  color: #a9c6d3;
 }
 .node-bar {
   position: absolute;

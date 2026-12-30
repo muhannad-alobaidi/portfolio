@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { createBrain } from './brainEngine';
 import { BRAIN_GRAPH } from './brainData';
-import { coreTracker, glyphTracker, pathTracker, ringTracker } from './trackers';
+import { coreTracker, glyphTracker, pathTracker, ringTracker, starsTracker } from './trackers';
 import AskBrain from './AskBrain';
 import BrainMark from './BrainMark';
 import NodeDetail from './NodeDetail';
@@ -34,12 +34,13 @@ const BrainSection = ({ progress }) => {
   // null in the main view / mid-flight; { index, label, back } when focused
   const [focus, setFocus] = useState(null);
   const [open, setOpen] = useState(-1); // the leaf that is open in there
+  const [part, setPart] = useState(null); // a star of it that was picked
   const at = useMemo(() => [focus?.index, open], [focus?.index, open]);
   useEffect(() => {
     const brain = createBrain(canvasRef.current, {
       glyphTracker,
       coreTracker,
-      stageTrackers: { ring: ringTracker, path: pathTracker },
+      stageTrackers: { ring: ringTracker, path: pathTracker, stars: starsTracker },
       progress,
       onHover: (node, x, y, moveOnly) => {
         const card = cardRef.current;
@@ -83,8 +84,10 @@ const BrainSection = ({ progress }) => {
         document.body.classList.toggle('no-scroll', engaged);
       },
       onPass: stage => stage === 'path' && sounds.tap(),
+      onPart: name => setPart({ name }),
       onOpen: leaf => {
         setOpen(leaf);
+        setPart(null);
         if (leaf >= 0) sounds.curious();
       },
     });
@@ -140,7 +143,7 @@ const BrainSection = ({ progress }) => {
 
       <AnimatePresence mode="wait">
         {leaf && (
-          <NodeDetail key={at.join()} at={at} node={leaf} category={category} brain={brainRef} />
+          <NodeDetail key={at.join()} at={at} node={leaf} category={category} brain={brainRef} part={part} />
         )}
       </AnimatePresence>
 

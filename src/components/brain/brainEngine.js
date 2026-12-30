@@ -3,6 +3,7 @@ import { maxDpr, prefersReducedMotion } from '../../utils/device';
 import { kin } from './links';
 import { createPath } from './path';
 import { createRing } from './ring';
+import { createStars } from './stars';
 import { rest, spring } from './spring';
 
 /*
@@ -19,9 +20,9 @@ import { rest, spring } from './spring';
   node, dipping out far enough to glimpse the constellation in between.
 
   Inside, a click opens a leaf: the camera moves up to it and leaves room for the
-  words beside it (NodeDetail.jsx). Two nodes have a stage of their own instead of
+  words beside it (NodeDetail.jsx). Three nodes have a stage of their own instead of
   a core and dots: the projects are pictures on a ring (ring.js), the jobs stand
-  along a road (path.js).
+  along a road (path.js), the skills are constellations (stars.js).
 */
 
 const PHI = (1 + Math.sqrt(5)) / 2;
@@ -172,6 +173,8 @@ export function createBrain(canvas, opts = {}) {
   const onOpen = opts.onOpen || (() => {});
   // another one has come to the front of a stage
   const onPass = opts.onPass || (() => {});
+  // a part of the open leaf was picked: one of the stars
+  const onPart = opts.onPart || (() => {});
   // fired whenever the brain leaves / returns to the main view (covers the
   // flight transitions too) so the host can lock page scroll while engaged
   const onEngagedChange = opts.onEngagedChange || (() => {});
@@ -197,7 +200,7 @@ export function createBrain(canvas, opts = {}) {
   // ---------- graph ----------
   let root = { label: 'CORE', children: [] };
   let mainNodes = [];
-  let subs = []; // per main node: {nodes, orbiters, clusters} (lazy)
+  let subs = []; // per main node: {nodes, stage, clusters} (lazy)
 
   // ---------- one-camera view state ----------
   const SUB_SCALE = 0.15; // a sub-brain's true size inside its node
@@ -238,6 +241,7 @@ export function createBrain(canvas, opts = {}) {
 
   // ---------- interaction ----------
   let mouseX = -1e4, mouseY = -1e4;
+  let hoverPart = null;
   let hoverN = null, hoverCore = false, hoverSide = 0;
   let dragging = false, dragMoved = 0, lastMX = 0, lastMY = 0;
   let uRX = 0, uRY = 0, vRX = 0, vRY = 0;
@@ -262,7 +266,6 @@ export function createBrain(canvas, opts = {}) {
     { R: 198, tiltX: 1.45, tiltY: 0.7, speed: 0.00017 },
     { R: 216, tiltX: 2.6, tiltY: 1.6, speed: -0.00026 },
   ];
-  const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
   function resize() {
     DPR = maxDpr(2);
@@ -347,24 +350,17 @@ export function createBrain(canvas, opts = {}) {
   // ---------- sub-graph assets ----------
   function buildSub(node) {
     const children = node.children || [];
-    const logos = node.orbiters || [];
     return {
       nodes: children,
       stage: node.ring
         ? createRing(children, calm)
         : node.path
           ? createPath(children, calm)
-          : null,
+          : node.stars
+            ? createStars(children, calm)
+            : null,
       close: children.map(() => rest()), // 1: this one is open
       logos: children.map(() => null), // what circles it then
-      orbiters: logos.map((src, i) => ({
-        sprite: neonSprite(src, `rgb(${CYAN})`),
-        plane: ORBITS[i % ORBITS.length],
-        a0: i * GOLDEN + Math.random() * 0.9,
-        rMul: 0.82 + Math.random() * 0.5,
-        speedMul: 0.7 + Math.random() * 0.6,
-        seed: Math.random() * 7,
-      })),
       clusters: children.map(n =>
         n.particleIcon ? { entry: iconPoints(n.particleIcon), particles: null } : null
       ),
@@ -396,8 +392,17 @@ export function createBrain(canvas, opts = {}) {
   /* The line from an open node back to the brain, u = 0..1 along it, in css px */
   function onLine(u, t) {
     const f = mainFrame();
-    const [x, y] = ringPos(focusIdx, mainNodes.length, t, f);
     const a = 1 - u;
+    // a stage with a root has the line begin there, and draws it
+    const root = subOf(focusIdx).stage?.root;
+    if (root) {
+      const [hx, hy] = [f.x / DPR, f.y / DPR];
+      return [
+        a * a * root[0] + a * u * (root[0] + hx) + u * u * hx,
+        a * a * root[1] + 2 * a * u * root[1] + u * u * hy,
+      ];
+    }
+    const [x, y] = ringPos(focusIdx, mainNodes.length, t, f);
     const mid = [(x + f.x) / 2, (y + f.y) / 2 + 30 * DPR * f.s];
     return [
       (a * a * x + 2 * a * u * mid[0] + u * u * f.x) / DPR,
@@ -490,8 +495,8 @@ export function createBrain(canvas, opts = {}) {
     if (openIdx >= 0) {
       const next = stage ? stage.next(openIdx, way) : openIdx + way;
       open((next + nodes.length) % nodes.length);
-    } else if (stage) stage.step(way);
-    else open(way > 0 ? 0 : nodes.length - 1);
+    } else if (stage?.step) stage.step(way);
+    else open(stage?.start ? stage.start(way) : way > 0 ? 0 : nodes.length - 1);
   }
   /* whatever is open closes before the camera leaves */
   function leave() {
@@ -578,6 +583,8 @@ export function createBrain(canvas, opts = {}) {
     const reach = 120 * DPR * Math.min(1.4, frame.s);
     return { n: null, core: Math.hypot(x - frame.x, y - frame.y) < reach };
   }
+  const partAt = (x, y) =>
+    (mode === 'focus' && openIdx >= 0 && subOf(focusIdx).stage?.part?.(x / DPR, y / DPR, openIdx)) || null;
   function toLocal(e) {
     // rect here IS the transformed box, which is what a pointer coordinate
     // lives in — so derive the scale from it rather than assuming DPR. Reduces
@@ -623,6 +630,11 @@ export function createBrain(canvas, opts = {}) {
     if (e.pointerType === 'touch') mouseX = mouseY = -1e4;
     if (dragMoved >= 6) {
       if (mode === 'focus') subOf(focusIdx).stage?.drop();
+      return;
+    }
+    const part = partAt(px, py);
+    if (part) {
+      onPart(part.label);
       return;
     }
     const { n: hit, core } = pick(px, py, performance.now());
@@ -993,8 +1005,7 @@ export function createBrain(canvas, opts = {}) {
     };
     drawList(back);
     // after the core
-    if (sub.front) sub.front.draw = () => drawList(front);
-    else sub._front = () => drawList(front);
+    sub.front.draw = () => drawList(front);
   }
 
   /* What an open leaf turns into: a small core, with its technologies around it. */
@@ -1218,7 +1229,11 @@ export function createBrain(canvas, opts = {}) {
     if (focusIdx >= 0) persistent.push(focusIdx);
     if (sideFrom >= 0) persistent.push(sideFrom);
     if (mainA > 0.02) drawEdges(n, t, fMain, mainA);
-    if (persistent.length) drawEdges(n, t, fMain, 0.5, persistent);
+    persistent.forEach(i => {
+      const { stage } = subOf(i);
+      const own = stage?.root ? Math.min(1, stage.alpha * 2) : 0;
+      if (own < 0.98) drawEdges(n, t, fMain, 0.5 * (1 - own), [i]);
+    });
     clearCore(fMain);
     // and pass behind the pictures
     if (here?.stage?.solid) here.stage.panels.forEach(({ box: [l, top, r, b], alpha }) => {
@@ -1262,6 +1277,13 @@ export function createBrain(canvas, opts = {}) {
       if (prevHover !== null) onHover(null, 0, 0);
     }
 
+    const part = partAt(mouseX, mouseY);
+    if (part) canvas.classList.add('hovering');
+    if (part?.label !== hoverPart) {
+      hoverPart = part?.label;
+      onHover(part?.sub ? part : null, part?.x, part?.y);
+    }
+
     // main node ring (dots/labels fade with the constellation)
     drawNodes(mainNodes, null, t, fMain, mainA, mode === 'main', true, lit.main);
 
@@ -1290,6 +1312,7 @@ export function createBrain(canvas, opts = {}) {
           hot: mode === 'focus' && hoverN !== null ? hoverN : -1,
           lit: lit.leaf.get(idx),
           mx: mouseX / DPR, my: mouseY / DPR,
+          home: [fMain.x / DPR, fMain.y / DPR],
         });
         stageTrackers[s.stage.tracker].current = s.stage;
         if (s.stage.front !== s.passed) {
@@ -1313,13 +1336,8 @@ export function createBrain(canvas, opts = {}) {
         drawKin(s.nodes, t, f, hint.v * a);
         drawThreads(t, s, f);
       }
-      drawOrbiters(s, t, f, a);
       drawNodes(s.nodes, s, t, f, whole, mode === 'focus' && idx === focusIdx, false, lit.leaf.get(idx));
       drawCore3D(t, f, a);
-      if (s._front) {
-        s._front();
-        s._front = null;
-      }
       // stream glyph-node anchors to the GPU particle overlay
       if (glyphTracker && s.clusters.some(Boolean)) {
         const tr = glyphTracker.current;
@@ -1451,6 +1469,10 @@ export function createBrain(canvas, opts = {}) {
       }
       flySide(i);
       pending = leaf;
+    },
+    /* the part of the open leaf the words are about */
+    mark(name) {
+      if (focusIdx >= 0) subOf(focusIdx).stage?.mark?.(name);
     },
     setThreads(els) {
       threads = els;

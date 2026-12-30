@@ -21,7 +21,7 @@ const nameOf = node => node.project?.title || node.name || nice(node.label);
 const metaOf = node =>
   node.project ? `${node.project.role} · ${node.project.year}` : node.sub;
 
-const spoken = stat => stat.replace(/\b[A-Z]{3,}\b/g, w => w[0] + w.slice(1).toLowerCase());
+const spoken = stat => stat.replace(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|PRESENT)\b/g, w => w[0] + w.slice(1).toLowerCase());
 
 const Copy = ({ text }) => {
   const [done, setDone] = useState(false);
@@ -54,9 +54,24 @@ const rise = {
   shown: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.22, 0.7, 0.2, 1] } },
 };
 
-const NodeDetail = ({ at, node, category, brain }) => {
-  const [tag, setTag] = useState(null);
+const NodeDetail = ({ at, node, category, brain, part }) => {
+  // one of the skills is always open, a technology only when it was asked for
+  const [tag, setTag] = useState(part?.name ?? node.skills?.[0].name ?? null);
   const list = useRef(null);
+  const pick = name => {
+    sounds.tap();
+    setTag(now => (now === name && !node.skills ? null : name));
+  };
+  const [seen, setSeen] = useState(part);
+  if (part !== seen) {
+    setSeen(part);
+    if (part && others(at, part.name)) setTag(tag === part.name && !node.skills ? null : part.name);
+  }
+  useEffect(() => {
+    const { current } = brain;
+    current?.mark(tag);
+    return () => current?.mark(null);
+  }, [brain, tag]);
   const links = useMemo(() => related(at, tag), [at, tag]);
   const { project } = node;
   const href = project?.links.preview || node.href;
@@ -88,7 +103,7 @@ const NodeDetail = ({ at, node, category, brain }) => {
 
       <motion.h2 variants={rise}>{nameOf(node)}</motion.h2>
       <motion.p variants={rise} className="node-meta">
-        {metaOf(node)}
+        {category.label !== 'SKILLS' && metaOf(node)}
         {!project && node.stat && <span>{spoken(node.stat)}</span>}
       </motion.p>
       <motion.p variants={rise} className={contact ? 'node-address' : 'node-text'}>
@@ -120,6 +135,20 @@ const NodeDetail = ({ at, node, category, brain }) => {
         </motion.div>
       )}
 
+      {node.skills && (
+        <motion.ul variants={rise} className="node-skills">
+          {node.skills.map(({ name, mark, proof }) => (
+            <li key={name}>
+              <button type="button" aria-pressed={tag === name} onClick={() => pick(name)}>
+                <b>{name}</b>
+                {mark && <em>{mark}</em>}
+                {tag === name && <span>{proof}</span>}
+              </button>
+            </li>
+          ))}
+        </motion.ul>
+      )}
+
       {node.tags && (
         <motion.div variants={rise} className="node-tags">
           {node.tags.map(name =>
@@ -128,10 +157,7 @@ const NodeDetail = ({ at, node, category, brain }) => {
                 key={name}
                 type="button"
                 aria-pressed={tag === name}
-                onClick={() => {
-                  sounds.tap();
-                  setTag(tag === name ? null : name);
-                }}
+                onClick={() => pick(name)}
               >
                 {name}
               </button>
@@ -144,7 +170,7 @@ const NodeDetail = ({ at, node, category, brain }) => {
 
       {links.length > 0 && (
         <motion.div variants={rise} className="node-links" ref={list}>
-          <h3>{tag ? `Also uses ${tag}` : 'Connected to'}</h3>
+          <h3>{!tag ? 'Connected to' : node.skills ? 'Where I did it' : `Also uses ${tag}`}</h3>
           {links.map(l => (
             <button key={l.at.join()} type="button" onClick={() => brain.current?.go(l.at)}>
               {l.node.project && <img src={l.node.project.image} alt="" />}

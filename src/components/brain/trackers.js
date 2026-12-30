@@ -24,5 +24,7 @@ export const coreTracker = {
 };
 /* the ring of projects (ring.js), once there has been one */
 export const ringTracker = { current: null };
+/* the constellations of the skills (stars.js), and the tree they hang in */
+export const starsTracker = { current: null };
 /* and the road of the jobs (path.js) */
 export const pathTracker = { current: null };

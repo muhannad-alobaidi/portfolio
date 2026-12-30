@@ -3,7 +3,8 @@
   the drawn version; api/ask.js reads this file as it is, so the AI can never
   know more, or something else, than what the site shows.
 */
-/* `made`: what came out of a job, by the names under PROJECTS. */
+/* `also`: what else was used there, too much to list beside it. Taken from the CV.
+   `made`: what came out of a job, by the names under PROJECTS. */
 export const BRAIN_GRAPH = {
   label: 'NEURAL INDEX',
   sub: 'muhannad · alobaidi',
@@ -43,35 +44,35 @@ export const BRAIN_GRAPH = {
           sub: 'react · vue · next',
           info: 'Building responsive, accessible, performant interfaces across both major ecosystems.',
           stat: 'core strength',
-          tags: ['React', 'Next.js', 'Vue', 'Nuxt', 'TypeScript', 'JavaScript', 'Redux', 'Tailwind', 'HTML', 'CSS', 'Storybook'],
+          tags: ['React', 'Next.js', 'Vue', 'Nuxt', 'TypeScript', 'JavaScript', 'Redux', 'Tailwind', 'HTML', 'CSS', 'Sass', 'TanStack', 'Vite', 'GSAP', 'Storybook'],
         },
         {
           label: 'MOBILE',
           sub: 'flutter · react native',
           info: 'Cross-platform mobile apps — production Flutter work on Kashfia and Baity, and React Native + Expo on my own product, Temrinak.',
           stat: 'cross-platform',
-          tags: ['Flutter', 'Dart', 'React Native', 'Expo'],
+          tags: ['Flutter', 'Dart', 'React Native', 'Expo', 'Bloc', 'Firebase'],
         },
         {
           label: 'BACKEND',
           sub: 'node · .net · django',
           info: 'APIs and server-side logic behind the interfaces.',
           stat: 'full-stack capable',
-          tags: ['Node.js', 'PHP', 'C#', 'ASP.NET', 'Python', 'Django', 'SQL', 'MongoDB'],
+          tags: ['C#', 'ASP.NET', 'Node.js', 'PHP', 'Python', 'SQL', 'PostgreSQL', 'SignalR', 'tRPC', 'Redis', 'Hono', 'EF Core', 'MongoDB', 'Django', 'FastAPI'],
         },
         {
           label: 'AI · SECURITY',
           sub: 'llms · pentesting',
           info: 'AI-powered tools built with LLMs, prompt engineering and MCPs; trained in ethical hacking and risk assessment.',
           stat: 'shipping AI tools',
-          tags: ['LLMs', 'Prompt engineering', 'MCP', 'TensorFlow', 'PyTorch', 'Pentesting'],
+          tags: ['LLMs', 'Prompt engineering', 'MCP', 'TensorFlow', 'PyTorch', 'Pentesting', 'API security'],
         },
         {
           label: 'CLOUD · DEVOPS',
           sub: 'aws · docker · k8s',
           info: 'Shipping and running things reliably in the cloud.',
           stat: 'AWS Cloud Practitioner certified',
-          tags: ['AWS', 'Docker', 'Git', 'CI/CD', 'Jira'],
+          tags: ['AWS', 'Docker', 'Kubernetes', 'Git', 'CI/CD', 'GitHub Actions', 'Cloudflare', 'nginx', 'QA testing', 'Jira', 'ClickUp'],
         },
         {
           label: 'CMS',
@@ -85,7 +86,59 @@ export const BRAIN_GRAPH = {
           sub: 'figma · blender · unity',
           info: 'From UI design systems to 3D characters and game engines.',
           stat: 'game-dev roots',
-          tags: ['Figma', 'Blender', 'Unity', 'Photoshop', '3D Animation'],
+          tags: ['Figma', 'UI/UX design', 'Blender', 'three.js', 'Unity', 'Photoshop', '3D Animation'],
+        },
+        // what the tools were good for: every line here is backed by the CV
+        {
+          label: 'FRONTEND ENGINEERING',
+          sub: 'decisions behind the screen',
+          info: 'What sits behind the framework: how state, rendering and structure are decided, and kept fast.',
+          stat: 'React, Vue and Flutter, in production',
+          skills: [
+            { name: 'Architecture', proof: 'Kept the Baity frontend consistent across a team, and owned the structure of client apps at SEK from first build to release.', at: ['BAITY', 'SEK · FRONTEND'] },
+            { name: 'State management', proof: 'Server data lives in TanStack Query on Temrinak and the government portals, app state in Bloc on the Kashfia Flutter app.', at: ['TEMRINAK ADMIN', 'GOV E-SERVICES', 'KASHFIA APP'] },
+            { name: 'Performance', mark: '42,000+ listings', proof: 'Optimized the Baity website and dashboard for speed at marketplace scale. This site loads its 3D world piece by piece to stay smooth.', at: ['BAITY WEB', 'BAITY ADMIN', 'THIS SITE'] },
+            { name: 'Rendering strategy', proof: 'Pre-rendered with Nuxt for speed and SEO on Kashfia, server-rendered on Baity, headless WordPress behind Next.js at SEK.', at: ['KASHFIA WEB', 'BAITY WEB', 'LAGERBLAD', 'SEK RENEWAL'] },
+            { name: 'Design systems', proof: 'Shared, reusable building blocks across large portals and client sites.', at: ['ROWAD AL HELOOL', 'SEK · FRONTEND'] },
+            { name: 'Forms and validation', proof: 'Guided multi-step requests with TanStack Form and Zod.', at: ['ROWAD AL HELOOL', 'GOV E-SERVICES'] },
+            { name: 'Arabic-first design', mark: 'RTL and LTR', proof: 'Full right-to-left interfaces planned from the start, in every product since Baghdad.', at: ['ROWAD AL HELOOL', 'TEMRINAK APP', 'KASHFIA APP', 'BAITY WEB'] },
+            { name: 'Accessibility', mark: 'screen readers', proof: 'Screen reader labels in about 200 files of the Temrinak app, and fixes where VoiceOver could not reach an action. This site calms down for people who want less motion.', at: ['TEMRINAK APP', 'THIS SITE'] },
+            { name: 'Security and access', proof: 'Central identity sign-in and role-based permissions across government portals. On Temrinak the session is kept in the keychain of the phone.', at: ['ROWAD AL HELOOL', 'GOV E-SERVICES', 'TEMRINAK APP'] },
+            { name: 'Testing', mark: '10 user journeys', proof: 'Unit tests for the rules of the Temrinak app, and ten journeys automated on a simulator, from signing up to logging a workout.', at: ['TEMRINAK APP'] },
+          ],
+        },
+        {
+          label: 'BACKEND ENGINEERING',
+          sub: 'decisions behind the API',
+          info: 'Real cases from services that hold bookings, payments and medical data, and have to be right.',
+          stat: '.NET and Node.js, in production',
+          skills: [
+            { name: 'Booking logic', mark: 'no double booking', proof: 'Two patients can never get the same hour. At Kashfia, bookings for one doctor wait in line behind a PostgreSQL lock, and home visits keep a gap between them.', at: ['KASHFIA', 'KASHFIA APP'] },
+            { name: 'Transactions', mark: 'paid once', proof: 'On Temrinak a payment and the subscription it buys are saved together or not at all, so a repeated message from the payment provider never counts twice.', at: ['TEMRINAK APP', 'TEMRINAK WEB'] },
+            { name: 'Database decisions', proof: 'PostgreSQL for Temrinak, with the rules inside it: one open checkout per user, and a payment ledger. A leaderboard index was measured, made no difference, and stayed out.', at: ['TEMRINAK APP', 'TEMRINAK ADMIN'] },
+            { name: 'Architecture decisions', mark: 'Hono or FastAPI', proof: 'Designed the Temrinak backend alone in Hono and tRPC, then ported it to FastAPI beside the live one, with every decision written down. In the end I kept one backend, Hono, and brought the fixes back to it.', at: ['TEMRINAK APP', 'TEMRINAK ADMIN'] },
+            { name: 'Query optimization', mark: '64 to 26 queries', proof: 'That is one logged workout on Temrinak. Browsing plans went from 11 to 487 requests a second in a load test. At SEK I tuned SQL for data-heavy pages.', at: ['TEMRINAK APP', 'SEK · FRONTEND'] },
+            { name: 'Security', mark: '543 checks', proof: 'Ran a production-readiness audit at Kashfia and fixed the findings in security, privacy, payments and sessions.', at: ['KASHFIA'] },
+            { name: 'Automated testing', mark: '2,000+ tests', proof: 'Brought the Kashfia test suite back to fully passing, with security tests before every deploy.', at: ['KASHFIA'] },
+            { name: 'Scaling', mark: '20,000 users', proof: 'Simulated, on a single Temrinak server in a load test. That is why a second server was put off: it would have added work and solved nothing yet.', at: ['TEMRINAK APP'] },
+            { name: 'Real-time systems', mark: 'chat and video', proof: 'Live chat with SignalR and video consultations between patients and doctors.', at: ['KASHFIA APP', 'KASHFIA WEB'] },
+            { name: 'Delivery and monitoring', proof: 'Temrinak is linted, type-checked and tested in CI. An update that no installed app could receive is refused, and Sentry reports crashes.', at: ['TEMRINAK APP'] },
+          ],
+        },
+        {
+          label: 'PRODUCT IMPACT',
+          sub: 'what came of it',
+          info: 'From an idea to something people use, alone or with a team.',
+          stat: 'founder, lead, owner',
+          skills: [
+            { name: 'Growth', mark: '10,000 users', proof: 'Temrinak: 4,500 users in the first month, about 10,000 now.', at: ['TEMRINAK APP'] },
+            { name: 'Idea to store', mark: 'iOS and Android', proof: 'Designed, built and released Temrinak alone, on the App Store and Google Play.', at: ['TEMRINAK APP', 'TEMRINAK WEB'] },
+            { name: 'Leading a team', mark: '2 developers', proof: 'Led, mentored and reviewed the code of two frontend developers at Baity.', at: ['BAITY'] },
+            { name: 'Booking system', proof: 'Designed and built the Baity chalet reservation system, so people can book online.', at: ['BAITY', 'BAITY WEB'] },
+            { name: 'Taking over a product', proof: 'Took Kashfia over from an outside agency and kept it shipping.', at: ['KASHFIA', 'KASHFIA APP'] },
+            { name: 'AI tools', proof: 'Built tools with LLMs and MCPs for SEK itself and for its clients.', at: ['SEK · FRONTEND'] },
+            { name: 'Owning quality', proof: 'Test plans, manual and automated tests, and verified fixes before each release at SEK.', at: ['SEK · FRONTEND', 'SEK · WEB'] },
+          ],
         },
       ],
     },
@@ -102,6 +155,7 @@ export const BRAIN_GRAPH = {
           info: 'Frontend on digital services for the Iraqi public sector — Arabic-first platforms for requests, records and access management.',
           stat: 'DEC 2026 — PRESENT · Baghdad',
           tags: ['React', 'TypeScript', 'TanStack', 'Tailwind', 'RTL'],
+          also: ['REST API', 'Git'],
         },
         {
           label: 'KASHFIA',
@@ -110,6 +164,7 @@ export const BRAIN_GRAPH = {
           info: 'Full-stack and mobile development on a telemedicine platform — Flutter app, Nuxt site with a web consultation room, Vue dashboard and .NET services.',
           stat: 'FEB 2026 — PRESENT · Baghdad',
           tags: ['Flutter', 'Nuxt', 'Vue', '.NET', 'SignalR', 'PostgreSQL'],
+          also: ['Dart', 'Bloc', 'C#', 'EF Core', 'Redis', 'Firebase', 'GitHub Actions', 'QA testing', 'API security'],
         },
         {
           label: 'BAITY',
@@ -118,6 +173,7 @@ export const BRAIN_GRAPH = {
           info: 'Led a team of 2 frontend developers on the Baity platform — website, dashboard and Flutter mobile app — with backend support in C#/ASP.NET.',
           stat: 'FEB 2026 — NOV 2026 · Baghdad',
           tags: ['Vue', 'Nuxt', 'Flutter', 'Dart', 'C#', 'ASP.NET', 'Leadership'],
+          also: ['JavaScript', 'Git', 'CI/CD', 'AWS', 'UI/UX design'],
         },
         {
           label: 'SEK · FRONTEND',
@@ -125,6 +181,7 @@ export const BRAIN_GRAPH = {
           info: 'Led technical development of complex web applications and built AI-powered tools with LLMs, prompt engineering and MCPs.',
           stat: 'NOV 2024 — SEP 2025 · Helsinki',
           tags: ['React', 'Next.js', 'React Native', 'TypeScript', 'Tailwind', 'LLMs', 'CI/CD'],
+          also: ['MCP', 'Prompt engineering', 'C#', '.NET', 'PHP', 'SQL', 'QA testing'],
         },
         {
           label: 'SEK · WEB',
