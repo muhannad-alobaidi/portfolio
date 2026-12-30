@@ -3,9 +3,6 @@
   light sits behind that in the World's scene. The engine writes here, every
   frame, where that light belongs. CSS pixels.
 */
-export const glyphTracker = {
-  current: { active: false, alpha: 0, scale: 1, anchors: [], hot: -1, kick: 0 },
-};
 export const coreTracker = {
   current: {
     x: 0,
@@ -26,5 +23,9 @@ export const coreTracker = {
 export const ringTracker = { current: null };
 /* the constellations of the skills (stars.js), and the tree they hang in */
 export const starsTracker = { current: null };
+/* the line that draws who he is (self.js) */
+export const selfTracker = { current: null };
+/* the things to reach him by (contact.js) */
+export const contactTracker = { current: null };
 /* and the road of the jobs (path.js) */
 export const pathTracker = { current: null };

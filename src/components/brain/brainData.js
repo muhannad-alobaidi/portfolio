@@ -3,7 +3,6 @@
   core; clicking one dives into its sub-brain. Leaf nodes show a hover card
   (info/stat/tags) and may open a link on click (href). The words live in
   brainText.js; this adds the images:
-    particleIcon  glyph a contact node is drawn as
     logos         what circles a leaf while it is open, from its tags
     logoOf        the same by name, for the stars the skills are made of
     project       its entry in constants/projects: title, highlights, picture
@@ -57,14 +56,10 @@ import {
   jira,
   clickup,
   github,
-  linkedin,
-  email,
-  phone,
 } from '../../assets';
 import { PROJECTS } from '../../constants/projects';
 import { BRAIN_GRAPH as TEXT } from './brainText.js';
 
-const GLYPHS = { LINKEDIN: linkedin, EMAIL: email, PHONE: phone };
 const LOGOS = {
   React: reactjs,
   'Next.js': next,
@@ -151,7 +146,6 @@ const pictures = leaf => {
   return {
     ...leaf,
     ...(logos.length && { logos }),
-    ...(GLYPHS[leaf.label] && { particleIcon: GLYPHS[leaf.label] }),
     ...(COMPANIES[leaf.label] && { name: COMPANIES[leaf.label] }),
     ...(id && { project: PROJECTS.find(p => p.id === id), group, short }),
   };
@@ -177,6 +171,10 @@ export const BRAIN_GRAPH = {
   children: TEXT.children.map(node => ({
     ...node,
     ...(node.children && { children: node.children.map(pictures) }),
+    // its leaves are things to pick up
+    ...(node.label === 'CONTACT' && { contact: true }),
+    // its leaves are drawn by one line, after his name
+    ...(node.label === 'ABOUT' && { self: true }),
     // its leaves are constellations
     ...(node.label === 'SKILLS' && {
       stars: true,

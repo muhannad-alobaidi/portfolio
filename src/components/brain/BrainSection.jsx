@@ -3,25 +3,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { createBrain } from './brainEngine';
 import { BRAIN_GRAPH } from './brainData';
-import { coreTracker, glyphTracker, pathTracker, ringTracker, starsTracker } from './trackers';
+import { contactTracker, coreTracker, pathTracker, ringTracker, selfTracker, starsTracker } from './trackers';
 import AskBrain from './AskBrain';
 import BrainMark from './BrainMark';
+import ContactWords from './ContactWords';
 import NodeDetail from './NodeDetail';
 import { nano } from '../nano/nano';
 import { sounds } from '../../utils/sound';
 import { onStep } from '../../utils/steps';
-import AboutDossier from './AboutDossier';
-
-// the ABOUT node's rich dossier payload (portrait/bio/hobbies/CV)
-const ABOUT_DOSSIER = (
-  BRAIN_GRAPH.children.find(c => c.dossier) || {}
-).dossier;
+import AboutWords from './AboutWords';
+import MoreWords from './MoreWords';
 
 /*
   Full-screen interactive "neural index": the jarvis brain core with nodes
   for skills / experience / projects / education / contact. Click a node to
   dive into its sub-brain, and a leaf in there to open it; scrolling or the arrow
-  keys go from one leaf to the next, Escape one level up. The hologram and the particle icons behind all this
+  keys go from one leaf to the next, Escape one level up. The hologram and the stages behind all this
   are in the World's scene (BrainCore).
 */
 const BrainSection = ({ progress }) => {
@@ -35,12 +32,13 @@ const BrainSection = ({ progress }) => {
   const [focus, setFocus] = useState(null);
   const [open, setOpen] = useState(-1); // the leaf that is open in there
   const [part, setPart] = useState(null); // a star of it that was picked
+  const [told, setTold] = useState(false); // About: the words were asked for
+  const toldRef = useRef(false);
   const at = useMemo(() => [focus?.index, open], [focus?.index, open]);
   useEffect(() => {
     const brain = createBrain(canvasRef.current, {
-      glyphTracker,
       coreTracker,
-      stageTrackers: { ring: ringTracker, path: pathTracker, stars: starsTracker },
+      stageTrackers: { ring: ringTracker, path: pathTracker, stars: starsTracker, self: selfTracker, contact: contactTracker },
       progress,
       onHover: (node, x, y, moveOnly) => {
         const card = cardRef.current;
@@ -76,6 +74,7 @@ const BrainSection = ({ progress }) => {
       },
       onFocusChange: info => {
         setFocus(info);
+        setTold(false);
         setHovered(null);
       },
       // lock page scroll while a node is open (focused or mid-flight) so the
@@ -87,6 +86,7 @@ const BrainSection = ({ progress }) => {
       onPart: name => setPart({ name }),
       onOpen: leaf => {
         setOpen(leaf);
+        setTold(false);
         setPart(null);
         if (leaf >= 0) sounds.curious();
       },
@@ -100,6 +100,14 @@ const BrainSection = ({ progress }) => {
   useEffect(() => {
     openRef.current = open;
   }, [open]);
+  useEffect(() => {
+    toldRef.current = told;
+    if (selfTracker.current) selfTracker.current.told = told;
+  }, [told, focus]);
+  const tell = on => {
+    sounds.tap();
+    setTold(on);
+  };
   const inside = !!focus;
   useEffect(() => {
     if (!inside) return;
@@ -107,7 +115,8 @@ const BrainSection = ({ progress }) => {
     const stop = onStep({ blocked: () => false, step: brain.step, sideways: true });
     const onKey = e => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.target.matches?.('input')) return;
-      if (openRef.current >= 0) brain.open(-1);
+      if (toldRef.current) setTold(false);
+      else if (openRef.current >= 0) brain.open(-1);
       else brain.back();
     };
     window.addEventListener('keydown', onKey);
@@ -120,6 +129,8 @@ const BrainSection = ({ progress }) => {
   const count = BRAIN_GRAPH.children.length;
   const category = focus && BRAIN_GRAPH.children[focus.index];
   const leaf = category?.children?.[open];
+  const drawn = !!category?.dossier; // it is the drawing that speaks first
+  const hide = () => tell(false);
 
   return (
     <section
@@ -131,27 +142,20 @@ const BrainSection = ({ progress }) => {
         className="absolute inset-0 w-full h-full touch-pan-y cursor-grab [&.dragging]:cursor-grabbing [&.hovering]:cursor-pointer"
       />
 
-      {/* ABOUT focused -> the identity dossier */}
-      <AnimatePresence>
-        {focus && focus.label === 'ABOUT' && (
-          <AboutDossier
-            data={ABOUT_DOSSIER}
-            onExit={() => brainRef.current && brainRef.current.back()}
-          />
-        )}
-      </AnimatePresence>
-
       <AnimatePresence mode="wait">
-        {leaf && (
-          <NodeDetail key={at.join()} at={at} node={leaf} category={category} brain={brainRef} part={part} />
+        {leaf && category.contact && <ContactWords key={at.join()} leaf={leaf} />}
+        {leaf && !category.contact && (!drawn || told) && (
+          <NodeDetail key={at.join()} at={at} node={leaf} category={category} brain={brainRef} part={part} onHide={drawn ? hide : undefined} />
         )}
+        {!leaf && drawn && told && <AboutWords key="about" data={category.dossier} onHide={hide} />}
+        {drawn && !told && <MoreWords key={`more ${open}`} leaf={leaf} onTell={() => tell(true)} />}
       </AnimatePresence>
 
-      {/* its bubble would lie on the dossier, and on the words on a phone */}
-      <AskBrain brain={brainRef} quiet={focus?.label === 'ABOUT' || !!leaf} />
+      {/* its bubble would lie on the drawing, and on the words on a phone */}
+      <AskBrain brain={brainRef} quiet={drawn || !!leaf} />
 
       {/* the way back, on the line toward the brain */}
-      {focus && !leaf && (
+      {focus && (drawn ? !told : !leaf || category.contact) && (
         <button
           ref={backRef}
           type="button"

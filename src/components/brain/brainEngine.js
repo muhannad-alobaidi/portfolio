@@ -3,6 +3,8 @@ import { maxDpr, prefersReducedMotion } from '../../utils/device';
 import { kin } from './links';
 import { createPath } from './path';
 import { createRing } from './ring';
+import { createContact } from './contact';
+import { createSelf } from './self';
 import { createStars } from './stars';
 import { rest, spring } from './spring';
 
@@ -20,9 +22,10 @@ import { rest, spring } from './spring';
   node, dipping out far enough to glimpse the constellation in between.
 
   Inside, a click opens a leaf: the camera moves up to it and leaves room for the
-  words beside it (NodeDetail.jsx). Three nodes have a stage of their own instead of
+  words beside it (NodeDetail.jsx). Four nodes have a stage of their own instead of
   a core and dots: the projects are pictures on a ring (ring.js), the jobs stand
-  along a road (path.js), the skills are constellations (stars.js).
+  along a road (path.js), the skills are constellations (stars.js), and
+  he himself is a line that draws his name and his hobbies (self.js).
 */
 
 const PHI = (1 + Math.sqrt(5)) / 2;
@@ -82,53 +85,6 @@ function rot3(p, ax, ay, az) {
 const easeInOutCubic = t =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
-// igloo-style particle glyphs: sample an icon image into normalized target
-// points; particles spring onto them and the cursor blows through the swarm
-const iconPointsCache = new Map();
-function iconPoints(src) {
-  let entry = iconPointsCache.get(src);
-  if (!entry) {
-    entry = { points: null };
-    iconPointsCache.set(src, entry);
-    const img = new Image();
-    img.onload = () => {
-      const s = 44;
-      const c = document.createElement('canvas');
-      c.width = c.height = s;
-      const g = c.getContext('2d');
-      const r = Math.min(s / img.width, s / img.height);
-      g.drawImage(
-        img,
-        (s - img.width * r) / 2,
-        (s - img.height * r) / 2,
-        img.width * r,
-        img.height * r
-      );
-      const data = g.getImageData(0, 0, s, s).data;
-      // glyphs come either alpha-keyed or dark-on-light
-      let hasAlpha = false;
-      for (let i = 3; i < data.length; i += 4) {
-        if (data[i] < 250) {
-          hasAlpha = true;
-          break;
-        }
-      }
-      const pts = [];
-      for (let y = 0; y < s; y++) {
-        for (let x = 0; x < s; x++) {
-          const i4 = (y * s + x) * 4;
-          const lum = (data[i4] + data[i4 + 1] + data[i4 + 2]) / 3;
-          const solid = hasAlpha ? data[i4 + 3] > 140 : lum < 150;
-          if (solid) pts.push([x / s - 0.5, y / s - 0.5]);
-        }
-      }
-      entry.points = pts;
-    };
-    img.src = src;
-  }
-  return entry;
-}
-
 // neon-tinted logo sprites, cached per image url across engine instances
 const logoCache = new Map();
 function neonSprite(src, color) {
@@ -179,10 +135,7 @@ export function createBrain(canvas, opts = {}) {
   // flight transitions too) so the host can lock page scroll while engaged
   const onEngagedChange = opts.onEngagedChange || (() => {});
   let lastEngaged = false;
-  // when provided, glyph nodes (particleIcon) are rendered by an external
-  // GPU particle overlay; the engine just streams anchors into this ref
-  const glyphTracker = opts.glyphTracker || null;
-  // likewise the brain in the middle (TwinBrain.jsx): where it is and what is
+  // the brain in the middle is drawn by TwinBrain.jsx: where it is and what is
   // awake in it
   const coreTracker = opts.coreTracker || null;
   const stageTrackers = opts.stageTrackers || {}; // by the stage's `tracker`
@@ -200,7 +153,7 @@ export function createBrain(canvas, opts = {}) {
   // ---------- graph ----------
   let root = { label: 'CORE', children: [] };
   let mainNodes = [];
-  let subs = []; // per main node: {nodes, stage, clusters} (lazy)
+  let subs = []; // per main node: {nodes, stage} (lazy)
 
   // ---------- one-camera view state ----------
   const SUB_SCALE = 0.15; // a sub-brain's true size inside its node
@@ -358,12 +311,13 @@ export function createBrain(canvas, opts = {}) {
           ? createPath(children, calm)
           : node.stars
             ? createStars(children, calm)
-            : null,
+            : node.self
+              ? createSelf(children, calm)
+              : node.contact
+                ? createContact(children, calm)
+                : null,
       close: children.map(() => rest()), // 1: this one is open
       logos: children.map(() => null), // what circles it then
-      clusters: children.map(n =>
-        n.particleIcon ? { entry: iconPoints(n.particleIcon), particles: null } : null
-      ),
     };
   }
   const logosOf = (sub, i) => {
@@ -422,7 +376,7 @@ export function createBrain(canvas, opts = {}) {
     if (!stage) taken.push([f.x / DPR - 62, f.x / DPR + 62, f.y / DPR - 62, f.y / DPR + 62]);
     (stage ? [] : nodes).forEach((node, i) => {
       const [x, y] = ringPos(i, nodes.length, t, f).map(v => v / DPR);
-      const icon = node.particleIcon ? 62 : 12;
+      const icon = 12;
       const half = Math.max(icon, node.label.length * 4.2);
       taken.push([x - half, x + half, y - icon - 24, y + icon]);
     });
@@ -475,8 +429,6 @@ export function createBrain(canvas, opts = {}) {
     if (i >= 0) {
       sub.stage?.show(i);
       if (!sub.stage) {
-        kickCluster(sub.clusters[i], 9);
-        if (glyphTracker && sub.clusters[i]) glyphTracker.current.kick = 1;
         for (let k = 0; k < 7; k++)
           pulses.push({ n: i, t: -k * 0.06, out: true, speed: 0.012 + Math.random() * 0.008 });
       }
@@ -577,7 +529,7 @@ export function createBrain(canvas, opts = {}) {
     }
     for (let i = 0; i < nodes.length; i++) {
       const [nx, ny] = ringPos(i, nodes.length, t, frame);
-      const radius = (sub && sub.clusters[i] ? 54 : 36) + (sub ? 50 * sub.close[i].v : 0);
+      const radius = 36 + (sub ? 50 * sub.close[i].v : 0);
       if (Math.hypot(x - nx, y - ny) < radius * DPR) return { n: i, core: false };
     }
     const reach = 120 * DPR * Math.min(1.4, frame.s);
@@ -613,7 +565,10 @@ export function createBrain(canvas, opts = {}) {
       const dx = e.clientX - lastMX,
         dy = e.clientY - lastMY;
       dragMoved += Math.abs(dx) + Math.abs(dy);
-      if (mode === 'focus' && openIdx < 0) subOf(focusIdx).stage?.drag(dx);
+      if (mode === 'focus') {
+        const { stage } = subOf(focusIdx);
+        if (openIdx < 0 || stage?.turns) stage?.drag(dx);
+      }
       uRY += dx * 0.008;
       uRX += dy * 0.008;
       vRY = dx * 0.0035;
@@ -859,7 +814,7 @@ export function createBrain(canvas, opts = {}) {
     const from = canvas.getBoundingClientRect();
     let x, y;
     if (sub.stage) {
-      const [, top, right, bottom] = sub.stage.panels[openIdx].box;
+      const [, top, right, bottom] = sub.stage.picture || sub.stage.panels[openIdx].box;
       x = (right + 8) * DPR;
       y = ((top + bottom) / 2) * DPR;
     } else {
@@ -896,81 +851,6 @@ export function createBrain(canvas, opts = {}) {
         cx.fill();
       }
     });
-  }
-
-  // ---------- igloo-style particle node glyphs ----------
-  const CLUSTER_MAX = 240;
-  function buildCluster(cl) {
-    const pts = cl.entry.points;
-    const keep = Math.min(1, CLUSTER_MAX / pts.length);
-    cl.particles = [];
-    for (const [nx, ny] of pts) {
-      if (Math.random() > keep) continue;
-      cl.particles.push({
-        nx, ny,
-        nz: (Math.random() - 0.5) * 0.18,
-        x: 0, y: 0, vx: 0, vy: 0,
-        seed: Math.random() * 7,
-        init: true,
-      });
-    }
-  }
-  function kickCluster(cl, mag) {
-    if (!cl || !cl.particles) return;
-    for (const p of cl.particles) {
-      p.vx += (Math.random() - 0.5) * mag * DPR;
-      p.vy += (Math.random() - 0.5) * mag * DPR;
-    }
-  }
-  function drawCluster(cl, i, ax, ay, t, hot, scale, alpha) {
-    if (!cl.particles) {
-      if (cl.entry.points) buildCluster(cl);
-      else return false;
-    }
-    const S = 84 * DPR * Math.min(1.3, scale);
-    const yaw = Math.sin(t / 2600 + i * 2.1) * 0.3 + uRY * 0.7;
-    const pitch = Math.sin(t / 3300 + i) * 0.14 + uRX * 0.7;
-    const bright = hot ? 1 : 0.72;
-    const cols = [];
-    for (let b = 0; b < 6; b++)
-      cols.push(
-        `rgba(${hot ? AMBER : CYAN},${Math.min(1, (0.2 + 0.16 * b) * bright) * alpha})`
-      );
-    const R = 46 * DPR;
-    const R2 = R * R;
-    const spring = 0.024;
-    const damp = 0.86;
-    for (const p of cl.particles) {
-      const q = rot3([p.nx, p.ny, p.nz], pitch, yaw, 0);
-      const persp = 3 / (3 - q[2] * 2);
-      const tx = ax + q[0] * S * persp;
-      const ty = ay + q[1] * S * persp;
-      if (p.init) {
-        p.x = tx + (Math.random() - 0.5) * 260 * DPR;
-        p.y = ty + (Math.random() - 0.5) * 260 * DPR;
-        p.init = false;
-      }
-      p.vx += (tx - p.x) * spring + (Math.random() - 0.5) * 0.07 * DPR;
-      p.vy += (ty - p.y) * spring + (Math.random() - 0.5) * 0.07 * DPR;
-      const dx = p.x - mouseX;
-      const dy = p.y - mouseY;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < R2 && d2 > 0.01) {
-        const d = Math.sqrt(d2);
-        const fForce = ((R - d) / R) * 3.4 * DPR;
-        p.vx += (dx / d) * fForce;
-        p.vy += (dy / d) * fForce;
-      }
-      p.vx *= damp;
-      p.vy *= damp;
-      p.x += p.vx;
-      p.y += p.vy;
-      const depth = (q[2] + 1) / 2;
-      cx.fillStyle = cols[Math.min(5, (depth * 6) | 0)];
-      const sz = (0.9 + depth) * 1.5 * DPR;
-      cx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
-    }
-    return true;
   }
 
   // orbiting neon logos around a sub core
@@ -1024,7 +904,7 @@ export function createBrain(canvas, opts = {}) {
     sub.own.draw = null;
   }
 
-  // a graph's node ring: dots/clusters, labels
+  // a graph's node ring: dots, labels
   function drawNodes(nodes, sub, t, f, whole, interactive, isRoot, glow) {
     if (whole <= 0.02) return;
     cx.textAlign = 'center';
@@ -1036,29 +916,22 @@ export function createBrain(canvas, opts = {}) {
       const alpha = whole * (1 - (W / DPR < 900 ? 1 : 0.86) * (sub ? near.v : 0) * (1 - at));
       const hot = at < 0.5 && ((interactive && i === hoverN) || (glow && glow.has(i)));
       const [x, y] = ringPos(i, nodes.length, t, f);
-      let labelLift = isRoot ? 21 : 16;
-      const cl = sub ? sub.clusters[i] : null;
-      if (cl && glyphTracker) {
-        labelLift = 52; // glyph is rendered by the GPU particle overlay
-      } else if (cl && drawCluster(cl, i, x, y, t, hot, f.s, alpha)) {
-        labelLift = 52;
-      } else {
-        if (at > 0.02) {
-          const own = { x, y, s: 0.62 * f.s * at };
-          drawLeafCore(sub, i, t, own, at * whole);
-          if (at > 0.6) continue;
-        }
-        const ringPulse = (1 + Math.sin(t / 600 + i * 5) * 0.18) * (hot ? 1.7 : 1);
-        cx.strokeStyle = hot ? `rgba(${AMBER},${0.95 * alpha})` : `rgba(${CYAN},${0.85 * alpha})`;
-        cx.lineWidth = (hot ? 2 : 1.4) * DPR;
-        cx.beginPath();
-        cx.arc(x, y, 7 * DPR * ringPulse * Math.min(1.4, Math.max(0.5, f.s)), 0, 7);
-        cx.stroke();
-        cx.fillStyle = hot ? `rgba(${AMBER},${alpha})` : `rgba(${CYAN},${0.95 * alpha})`;
-        cx.beginPath();
-        cx.arc(x, y, (hot ? 3.6 : 2.6) * DPR * Math.min(1.4, Math.max(0.5, f.s)), 0, 7);
-        cx.fill();
+      const labelLift = isRoot ? 21 : 16;
+      if (at > 0.02) {
+        const own = { x, y, s: 0.62 * f.s * at };
+        drawLeafCore(sub, i, t, own, at * whole);
+        if (at > 0.6) continue;
       }
+      const ringPulse = (1 + Math.sin(t / 600 + i * 5) * 0.18) * (hot ? 1.7 : 1);
+      cx.strokeStyle = hot ? `rgba(${AMBER},${0.95 * alpha})` : `rgba(${CYAN},${0.85 * alpha})`;
+      cx.lineWidth = (hot ? 2 : 1.4) * DPR;
+      cx.beginPath();
+      cx.arc(x, y, 7 * DPR * ringPulse * Math.min(1.4, Math.max(0.5, f.s)), 0, 7);
+      cx.stroke();
+      cx.fillStyle = hot ? `rgba(${AMBER},${alpha})` : `rgba(${CYAN},${0.95 * alpha})`;
+      cx.beginPath();
+      cx.arc(x, y, (hot ? 3.6 : 2.6) * DPR * Math.min(1.4, Math.max(0.5, f.s)), 0, 7);
+      cx.fill();
 
       // labels fade in only near full scale (tiny sub-brains keep them off)
       const labelA = alpha * (1 - at) * Math.max(0, Math.min(1, (f.s - 0.55) * 3));
@@ -1218,7 +1091,6 @@ export function createBrain(canvas, opts = {}) {
     if (Math.random() < activity * 0.18) fireSynapse();
 
     cx.clearRect(0, 0, W, H);
-    if (glyphTracker) glyphTracker.current.active = false;
 
     // ---- main graph (always present — this is the "one camera" feel) ----
     const fMain = mainFrame();
@@ -1338,25 +1210,6 @@ export function createBrain(canvas, opts = {}) {
       }
       drawNodes(s.nodes, s, t, f, whole, mode === 'focus' && idx === focusIdx, false, lit.leaf.get(idx));
       drawCore3D(t, f, a);
-      // stream glyph-node anchors to the GPU particle overlay
-      if (glyphTracker && s.clusters.some(Boolean)) {
-        const tr = glyphTracker.current;
-        tr.active = true;
-        tr.alpha = whole;
-        tr.scale = f.s;
-        tr.anchors = [];
-        tr.hot = -1;
-        for (let i = 0; i < s.nodes.length; i++) {
-          if (!s.clusters[i]) continue;
-          const [x, y] = ringPos(i, s.nodes.length, t, f);
-          if (mode === 'focus' && idx === focusIdx && hoverN === i) {
-            tr.hot = tr.anchors.length;
-          }
-          // the others make room for the open one
-          const gone = near.v * (1 - s.close[i].v) * (idx === focusIdx ? 1 : 0);
-          tr.anchors.push([x / DPR, (y + gone * H) / DPR]);
-        }
-      }
     }
 
     // the node ring follows the window, so on a phone the core has to shrink to

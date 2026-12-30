@@ -22,7 +22,7 @@ const knowledge = BRAIN_GRAPH.children
       lines.push(
         ...d.bio,
         `Speaks: ${d.languages.join(', ')}.`,
-        `Off hours: ${d.hobbies.map(h => h.label).join(', ')}.`
+        'Off hours:'
       );
     }
     for (const n of category.children || [])

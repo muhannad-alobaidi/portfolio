@@ -106,13 +106,6 @@ const temrinakScreens = {
 
 import backImage from './icons8-return-30.png';
 
-// about / identity
-import portraitArt from './B8C0FF60-B21A-46CA-A72C-2C41AD34AE3C.webp'; // caricature
-import portraitPhoto from './76.webp'; // clean headshot
-import photoSuit from './198.webp';
-import photoHood from './147.webp';
-import gymPixel from './3989.webp'; // pixel-art gym character
-
 export {
   postgresql,
   redis,
@@ -186,9 +179,4 @@ export {
   linkedin,
   email,
   phone,
-  portraitArt,
-  portraitPhoto,
-  photoSuit,
-  photoHood,
-  gymPixel,
 };

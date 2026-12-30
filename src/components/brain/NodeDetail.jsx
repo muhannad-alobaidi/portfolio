@@ -23,38 +23,12 @@ const metaOf = node =>
 
 const spoken = stat => stat.replace(/\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|PRESENT)\b/g, w => w[0] + w.slice(1).toLowerCase());
 
-const Copy = ({ text }) => {
-  const [done, setDone] = useState(false);
-  useEffect(() => {
-    if (!done) return;
-    const id = setTimeout(() => setDone(false), 2000);
-    return () => clearTimeout(id);
-  }, [done]);
-  return (
-    <button
-      type="button"
-      className="node-act"
-      onClick={() =>
-        navigator.clipboard?.writeText(text).then(
-          () => {
-            setDone(true);
-            sounds.tap();
-          },
-          () => {}
-        )
-      }
-    >
-      <span aria-live="polite">{done ? 'Copied' : 'Copy'}</span>
-    </button>
-  );
-};
-
 const rise = {
   hidden: { opacity: 0, y: 14 },
   shown: { opacity: 1, y: 0, transition: { duration: 0.6, ease: [0.22, 0.7, 0.2, 1] } },
 };
 
-const NodeDetail = ({ at, node, category, brain, part }) => {
+const NodeDetail = ({ at, node, category, brain, part, onHide }) => {
   // one of the skills is always open, a technology only when it was asked for
   const [tag, setTag] = useState(part?.name ?? node.skills?.[0].name ?? null);
   const list = useRef(null);
@@ -76,7 +50,6 @@ const NodeDetail = ({ at, node, category, brain, part }) => {
   const { project } = node;
   const href = project?.links.preview || node.href;
   const site = /^https?:/.test(href || '');
-  const contact = category.label === 'CONTACT';
 
   useEffect(() => {
     const { current } = brain;
@@ -94,11 +67,11 @@ const NodeDetail = ({ at, node, category, brain, part }) => {
       role="region"
       aria-label={nameOf(node)}
     >
-      <motion.button type="button" variants={rise} className="node-up" onClick={() => brain.current?.open(-1)}>
+      <motion.button type="button" variants={rise} className="node-up" onClick={() => (onHide ? onHide() : brain.current?.open(-1))}>
         <svg width="7" height="12" viewBox="0 0 7 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 1 1 6l5 5" />
         </svg>
-        All {category.label.toLowerCase()}
+        {onHide ? 'Back to the drawing' : `All ${category.label.toLowerCase()}`}
       </motion.button>
 
       <motion.h2 variants={rise}>{nameOf(node)}</motion.h2>
@@ -106,7 +79,7 @@ const NodeDetail = ({ at, node, category, brain, part }) => {
         {category.label !== 'SKILLS' && metaOf(node)}
         {!project && node.stat && <span>{spoken(node.stat)}</span>}
       </motion.p>
-      <motion.p variants={rise} className={contact ? 'node-address' : 'node-text'}>
+      <motion.p variants={rise} className="node-text">
         {node.info}
       </motion.p>
 
@@ -125,13 +98,8 @@ const NodeDetail = ({ at, node, category, brain, part }) => {
             href={href}
             {...(site && { target: '_blank', rel: 'noreferrer' })}
           >
-            {contact
-              ? { LINKEDIN: 'Open the profile', EMAIL: 'Write to me', PHONE: 'Call me' }[node.label]
-              : href.includes('apps.apple.com')
-                ? 'See it on the App Store'
-                : 'Visit the site'}
+            {href.includes('apps.apple.com') ? 'See it on the App Store' : 'Visit the site'}
           </a>
-          {contact && <Copy text={site ? href : href.replace(/^\w+:/, '')} />}
         </motion.div>
       )}
 

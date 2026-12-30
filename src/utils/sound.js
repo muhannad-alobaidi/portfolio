@@ -434,6 +434,10 @@ export const sounds = {
   // the bots: a shape falls into place, one of them is curious, or gives up
   settle: () => [293.66, 440, 659.26].forEach((f, i) => hum(f, f, 1.6, 0.016, i * 0.16)),
   curious: () => hum(440, 587.33, 0.9, 0.012),
+  // a phone, in the next room
+  ring: () => {
+    for (let i = 0; i < 8; i++) hum(i % 2 ? 880 : 740, i % 2 ? 880 : 740, 0.16, 0.012, i * 0.1);
+  },
   sorry: () => hum(587.33, 440, 1.1, 0.01),
   nudge: () => hum(220, 247, 1.2, 0.03),
   // the robot's life on the desk: a foot, a leap, a finger on glass, something

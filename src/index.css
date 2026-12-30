@@ -404,12 +404,6 @@ nav,
 .node-text {
   margin-top: 14px;
 }
-.node-address {
-  margin-top: 14px;
-  color: #fff;
-  font-size: 17px;
-  overflow-wrap: anywhere;
-}
 .node-points {
   margin-top: 10px;
   color: #a9c6d3;
@@ -535,8 +529,7 @@ nav,
   text-transform: uppercase;
 }
 .node-detail :focus-visible,
-.node-bar :focus-visible,
-.sky-switch :focus-visible {
+.node-bar :focus-visible {
   outline: 1.5px solid var(--color-neon);
   outline-offset: -1px;
 }
@@ -571,6 +564,84 @@ nav,
 .node-skills span {
   display: block;
   color: #a9c6d3;
+}
+.contact-words {
+  position: absolute;
+  z-index: 15;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.contact-words > div {
+  position: absolute;
+  translate: -50% -50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 5px 0 18px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 999px;
+  background: rgb(4 16 26 / 0.66);
+  backdrop-filter: blur(12px);
+  font-size: clamp(11.5px, 3.1vw, 13px);
+  white-space: nowrap;
+}
+.contact-words p {
+  margin-right: 10px;
+  color: #fff;
+  user-select: text;
+}
+.contact-words :is(a, button) {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  color: #8fc3d6;
+  transition:
+    color 0.25s,
+    background-color 0.25s;
+}
+.contact-words a {
+  background: rgb(75 232 255 / 0.14);
+  color: var(--color-neon);
+}
+.contact-words :is(a, button):is(:hover, :focus-visible) {
+  background: rgb(75 232 255 / 0.24);
+  color: #fff;
+}
+.more-words {
+  position: absolute;
+  z-index: 15;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.more-words button {
+  position: absolute;
+  translate: -50% -50%;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid rgb(75 232 255 / 0.28);
+  border-radius: 999px;
+  background: rgb(4 16 26 / 0.6);
+  color: var(--color-neon);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: background-color 0.25s;
+}
+.more-words button:hover,
+.more-words button:focus-visible {
+  background: rgb(75 232 255 / 0.14);
+}
+.about-words .node-text {
+  color: #b9d3de;
+}
+.about-words .about-speaks {
+  color: #8fc3d6;
 }
 .node-bar {
   position: absolute;

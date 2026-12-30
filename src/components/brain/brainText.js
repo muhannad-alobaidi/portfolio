@@ -12,10 +12,10 @@ export const BRAIN_GRAPH = {
     {
       label: 'ABOUT',
       sub: 'the human',
-      info: 'Muhannad Alobaidi — computer engineer turned full-stack & mobile developer. Click to open the dossier: portrait, story, off-hours and CV.',
+      info: 'Muhannad Alobaidi — computer engineer turned full-stack & mobile developer. My story, and what I do when the editor closes.',
       stat: 'full-stack · mobile · AI',
       tags: ['Frontend', 'Mobile', 'Backend', 'Cloud', 'AI'],
-      // rich content rendered by the AboutDossier panel when this node is focused
+      // the words beside his name, see AboutWords.jsx
       dossier: {
         role: 'Full-stack & Mobile Developer',
         bio: [
@@ -23,15 +23,39 @@ export const BRAIN_GRAPH = {
           "I care about the details most people never notice — the half-second of polish, the interaction that feels alive. When the editor closes, you'll find me under a barbell, deep in a game or a film, or with a pen in hand.",
         ],
         languages: ['English', 'Arabic', 'Finnish'],
-        hobbies: [
-          { label: 'Gym workout', icon: '🏋' },
-          { label: 'Gaming', icon: '🎮' },
-          { label: 'Movies', icon: '🎬' },
-          { label: 'Drawing', icon: '✏️' },
-          { label: 'Tattoo artist', icon: '🖋' },
-        ],
         cv: '/Muhannad-Alobaidi-CV.pdf',
       },
+      // off hours: what the line draws next (figures.js)
+      children: [
+        {
+          label: 'GYM',
+          sub: 'under a barbell',
+          info: 'Where you find me when the editor closes. The product I build on my own is a fitness app, so the two go well together.',
+          made: ['TEMRINAK APP'],
+        },
+        {
+          label: 'GAMES',
+          sub: 'playing them, and making them',
+          info: 'I like to be deep in a game, and I make them too. My own, Two Rivers, is in development: you can look inside on the laptop in my room.',
+          made: ['GAME DEV', 'DESIGN · 3D'],
+        },
+        {
+          label: 'FILMS',
+          sub: 'an evening well spent',
+          info: 'Deep in a film is the other place to find me when the work is done.',
+        },
+        {
+          label: 'DRAWING',
+          sub: 'pen in hand',
+          info: 'I draw. It is the same eye that goes into the interfaces and the 3D work.',
+          made: ['DESIGN · 3D'],
+        },
+        {
+          label: 'TATTOOS',
+          sub: 'tattoo artist',
+          info: 'I am a tattoo artist too: drawing on skin, where every line stays.',
+        },
+      ],
     },
     {
       label: 'SKILLS',
@@ -113,7 +137,7 @@ export const BRAIN_GRAPH = {
           info: 'Real cases from services that hold bookings, payments and medical data, and have to be right.',
           stat: '.NET and Node.js, in production',
           skills: [
-            { name: 'Booking logic', mark: 'no double booking', proof: 'Two patients can never get the same hour. At Kashfia, bookings for one doctor wait in line behind a PostgreSQL lock, and home visits keep a gap between them.', at: ['KASHFIA', 'KASHFIA APP'] },
+            { name: 'Booking logic', mark: 'no double booking', proof: 'Two patients can never get the same hour, and home visits keep a gap between them.', at: ['KASHFIA', 'KASHFIA APP'] },
             { name: 'Transactions', mark: 'paid once', proof: 'On Temrinak a payment and the subscription it buys are saved together or not at all, so a repeated message from the payment provider never counts twice.', at: ['TEMRINAK APP', 'TEMRINAK WEB'] },
             { name: 'Database decisions', proof: 'PostgreSQL for Temrinak, with the rules inside it: one open checkout per user, and a payment ledger. A leaderboard index was measured, made no difference, and stayed out.', at: ['TEMRINAK APP', 'TEMRINAK ADMIN'] },
             { name: 'Architecture decisions', mark: 'Hono or FastAPI', proof: 'Designed the Temrinak backend alone in Hono and tRPC, then ported it to FastAPI beside the live one, with every decision written down. In the end I kept one backend, Hono, and brought the fixes back to it.', at: ['TEMRINAK APP', 'TEMRINAK ADMIN'] },
