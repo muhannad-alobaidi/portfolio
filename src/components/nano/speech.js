@@ -49,6 +49,13 @@ const LINES = {
   order: ['yes', 'On it!', 'Yes, boss!'],
   lift: ['effort', 'Heavier than it looks.'],
   placed: ['happy', 'Good as new!', 'Nothing happened here.'],
+  cv: ['yes', 'His CV? I know where it is.', 'One CV, coming up!'],
+  dig: ['effort', 'It is in here somewhere...', 'Not this one. Not this one...'],
+  found: ['happy', 'Found it!', 'Ta-da!'],
+  crease: ['hmm', 'Express delivery...', 'Now the clever part...'],
+  toss: ['whee', 'Catch!', 'Incoming!'],
+  delivered: ['happy', 'Delivered! Hire him.', 'All yours. He is good!'],
+  lap: ['whee', 'Watch this!', 'Wheee!'],
   poke: ['ask', 'Hey!', 'That tickles.'],
 };
 

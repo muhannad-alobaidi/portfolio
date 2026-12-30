@@ -77,7 +77,7 @@ export const CalloutTracker = ({ progress }) => {
     if (paint.room <= 0) return;
     const s = getStage();
     const moving = Math.abs(progress.current - 1) > 0.02;
-    const busy = !CLOCK.done || moving || s.phone || s.monitor || s.laptop || s.holo;
+    const busy = !CLOCK.done || moving || s.phone || s.monitor || s.laptop || s.holo || s.letter;
     if (CLOCK.done && !moving) clock.current += dt;
     head.current ??= scene.getObjectByProperty('isSkinnedMesh', true)
       ?.skeleton.bones.find(b => /Head(_\d+)?$/.test(b.name));

@@ -15,6 +15,8 @@ let state = {
   laptopOpen: false, // it has arrived, and the game's pages are up
   laptopRect: null, // where its screen is in the window
   globe: 'up', // on his cabinet: up | down (on the floor) | fetch (the robot is on it)
+  letter: false, // the CV is in front of your eyes
+  command: null, // what the visitor told the robot to do, until it is done
   screenHover: false, // the cursor is on the monitor
 };
 const listeners = new Set();

@@ -22,6 +22,7 @@ export const nano = {
   visit: null, // pick a spot in the room and a way to get there
   cheer: null,
   order: null, // sends it to pick up the globe
+  command: null, // tells it what to do: a key of COMMANDS in life.js
   helping: false, // it has his mouse, and he sits back meanwhile
   thanked: -1e9, // ms: when he nodded at it for that
   notice: null, // { at: Vector3, until: ms }: something in the room he should look at

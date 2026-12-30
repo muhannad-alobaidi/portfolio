@@ -1,6 +1,7 @@
 /*
-  Synthesised in the browser, so sound costs no download. Off until someone
-  asks for it, and nothing is created before that.
+  Synthesised in the browser, so sound costs no download. On, unless it was
+  turned off on an earlier visit. A browser only lets a page make sound after the
+  first click, tap or key, so nothing is created before that.
 */
 import { useSyncExternalStore } from 'react';
 
@@ -15,7 +16,12 @@ let swarmTone = null;
 let swarmPan = null;
 let close = null;
 let pours = [];
-let on = false;
+let on = true;
+try {
+  on = localStorage.getItem('sound') !== 'off';
+} catch {
+  // no storage, no memory
+}
 const listeners = new Set();
 
 function build() {
@@ -131,13 +137,33 @@ function build() {
 
 export function setSound(next) {
   on = next;
+  try {
+    localStorage.setItem('sound', on ? 'on' : 'off');
+  } catch {
+    // see above
+  }
+  play();
+  listeners.forEach(l => l());
+}
+
+function play() {
   if (on && !ctx) build();
   if (ctx) {
     ctx.resume();
     master.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, on ? 0.9 : 0.2);
   }
-  listeners.forEach(l => l());
 }
+
+const FIRST = ['pointerdown', 'pointerup', 'keydown'];
+function wake(e) {
+  // the sound button speaks for itself
+  if (e.target.closest?.('[aria-label="Sound"]')) return;
+  // these two don't count as a go-ahead to the browser
+  if (e.key === 'Escape' || (e.type === 'pointerdown' && e.pointerType !== 'mouse')) return;
+  FIRST.forEach(type => window.removeEventListener(type, wake, true));
+  if (!ctx) play();
+}
+FIRST.forEach(type => window.addEventListener(type, wake, true));
 
 /* `speed` in sections per second, sign ignored. */
 export function setWind(speed) {
@@ -280,6 +306,31 @@ function knock(from, to, seconds, volume, delay = 0) {
   o.stop(t + seconds + 0.02);
 }
 
+/* Paper: a dry, uneven hiss. */
+function rustle(seconds, volume) {
+  if (!on || !ctx) return;
+  const t = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noise;
+  src.loop = true;
+  const band = ctx.createBiquadFilter();
+  band.type = 'bandpass';
+  band.Q.value = 0.9;
+  band.frequency.value = 2600 + Math.random() * 900;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  const bits = Math.ceil(seconds / 0.045);
+  for (let i = 1; i < bits; i++)
+    g.gain.linearRampToValueAtTime(
+      volume * Math.sin((i / bits) * Math.PI) * (0.25 + 0.75 * Math.random()),
+      t + (i / bits) * seconds
+    );
+  g.gain.linearRampToValueAtTime(0, t + seconds);
+  src.connect(band).connect(g).connect(close);
+  src.start(t, Math.random());
+  src.stop(t + seconds);
+}
+
 /* Beads for that many seconds, `x` from left to right (-1..1), and a soft lock
    at the end. Returns a way to call it off. */
 function pour(seconds, x = 0) {
@@ -394,6 +445,14 @@ export const sounds = {
     knock(1900, 1500, 0.025, 0.05);
     knock(2300, 1900, 0.02, 0.03, 0.07);
   },
+  // paper: handled, folded, thrown, and safely arrived
+  rustle,
+  crease: () => {
+    rustle(0.16, 0.13);
+    knock(900, 420, 0.05, 0.03, 0.12);
+  },
+  whoosh: () => glide(420, 1500, 0.9, 0.16),
+  received: () => [587.33, 880].forEach((f, i) => hum(f, f, 1.1, 0.03, i * 0.13)),
   slide: s => glide(240, 180, s, 0.07),
   thud: force => {
     hum(118, 52, 0.32, 0.16 * force);

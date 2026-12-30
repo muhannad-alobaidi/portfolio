@@ -12,8 +12,9 @@
   `me` is the robot as Robot.jsx keeps it: { pos, yaw }, plus what is set here.
 */
 import * as THREE from 'three';
-import { getStage, mouseProp as mouse, phoneProp } from '../../utils/stage';
+import { getStage, mouseProp as mouse, phoneProp, setStage } from '../../utils/stage';
 import { sounds } from '../../utils/sound';
+import { deliverCv } from '../../utils/cv';
 import { FLOOR, below, carried, open, over } from './hold';
 import { land, play } from './mascot';
 import { nano } from './nano';
@@ -82,6 +83,21 @@ const ACTS = {
   wander: { at: 'back', side: [0, 1] },
 };
 
+/* what it can be told to do (BotCommands.jsx), and the side to see that from: the
+   camera goes there by itself, unless the visitor is turning the room */
+const COMMANDS = {
+  cv: [-0.62, 0.78],
+  help: ACTS.help.side,
+  watch: ACTS.watch.side,
+  text: ACTS.text.side,
+  shove: ACTS.shove.side,
+  fetch: ACTS.shove.side,
+  nap: ACTS.nap.side,
+  dance: null,
+  lap: null,
+};
+const TRAY = new THREE.Vector3(-2.52, 3.22, 3.42); // on his papers, head over the middle
+
 const PACE = 0.85; // units a second
 const STEP = 0.36; // that its legs reach
 const SCREEN = new THREE.Vector3(-0.19, 3.81, 3.03);
@@ -109,9 +125,10 @@ const lapAngle = v => Math.atan2((v.x - LAP.x) / LAP.rx, (v.z - LAP.z) / LAP.rz)
 const shortest = a => Math.atan2(Math.sin(a), Math.cos(a));
 const any = list => list[(Math.random() * list.length) | 0];
 
-/* `globe()` is the one from globe.js, or null; `controls()` the camera's. */
+/* `globe()` is the one from globe.js, or null; `controls()` the camera's; `paper`
+   the CV from paper.js. */
 /* `calm`: it does nothing unless it is asked to */
-export function createLife({ me, bot, camera, controls, globe, calm }) {
+export function createLife({ me, bot, camera, controls, globe, paper, calm }) {
   let job = null;
   let name = null;
   let last = null;
@@ -123,6 +140,10 @@ export function createLife({ me, bot, camera, controls, globe, calm }) {
   let poked = false;
   let idle = false;
   let wanted = false; // told to get the globe
+  let asked = null; // told to do something else, as soon as it can
+  let view = null; // the heading the camera is on its way to
+  let swing = 0;
+  let held = null; // the controls we know when the visitor takes
   let hug = 0; // how far that is into its arms
   let hugging = false;
   let shaken = 0;
@@ -231,12 +252,13 @@ export function createLife({ me, bot, camera, controls, globe, calm }) {
       .sort((a, b) => places[a].distanceTo(me.pos) - places[b].distanceTo(me.pos))[0];
 
   /* through the air and round the desk, on its jets */
-  function* fly(to, form = 'fly') {
+  function* fly(to, form = 'fly', lap = false) {
     const from = me.pos.clone();
     const cruise = Math.max(3.7, from.y + 0.9, to.y + 0.9);
     const points = [from, from.clone().setY(Math.min(cruise, from.y + 0.8))];
     const a0 = lapAngle(from);
-    const turn = shortest(lapAngle(to) - a0);
+    let turn = shortest(lapAngle(to) - a0);
+    if (lap) turn += (turn < 0 ? -1 : 1) * Math.PI * 2;
     const steps = Math.max(1, Math.round(Math.abs(turn) / 0.5));
     // straight over if it is close by and nothing is in the way
     if (from.distanceTo(to) > 1.6 || Math.abs(turn) > 0.5)
@@ -246,7 +268,7 @@ export function createLife({ me, bot, camera, controls, globe, calm }) {
       }
     points.push(to.clone().setY(to.y + 0.75), to.clone());
     const path = new THREE.CatmullRomCurve3(points, false, 'centripetal');
-    const takes = clamp(path.getLength() / 3.1, 1.4, 5.5);
+    const takes = clamp(path.getLength() / (lap ? 3.9 : 3.1), 1.4, lap ? 9 : 5.5);
     bot.now.sink = 1.8;
     yield* wait(0.2);
     busy = true;
@@ -274,6 +296,28 @@ export function createLife({ me, bot, camera, controls, globe, calm }) {
     busy = false;
     land(bot);
     sounds.plop(0.3);
+  }
+  /* a jump that ends in another pose, facing another way */
+  function* vault(to, yaw, form, seconds) {
+    bot.now.sink = 1.8;
+    yield* wait(0.16);
+    busy = true;
+    sounds.leap();
+    const from = me.pos.clone();
+    const turn = shortest(yaw - me.yaw);
+    const was = me.yaw;
+    for (let t = 0; t < 1; ) {
+      t = Math.min(1, t + (yield) / seconds);
+      if (t > 0.25) me.form = form;
+      const k = t * t * (3 - 2 * t);
+      me.pos.lerpVectors(from, to, k);
+      me.pos.y += 0.75 * 4 * t * (1 - t);
+      me.yaw = was + turn * k;
+      me.floor = t < 0.5 ? from.y : to.y;
+      me.jet = 0.7 * (1 - smoothstep(t, 0.5, 0.8));
+    }
+    me.jet = 0;
+    busy = false;
   }
   /* back to a place it knows, however it got here */
   function* rejoin() {
@@ -330,7 +374,7 @@ export function createLife({ me, bot, camera, controls, globe, calm }) {
       else yield* stroll(places[by], false);
     },
 
-    *wander() {
+    *wander(what = any(['wave', 'dance', 'hop', 'stretch'])) {
       // somewhere on your side of the desk
       const [[spot]] = ['left', 'back', 'lounge', 'outer', 'side']
         .filter(p => p !== at)
@@ -339,9 +383,121 @@ export function createLife({ me, bot, camera, controls, globe, calm }) {
       yield* walk(spot);
       yield* turnTo(you());
       yield* wait(0.5);
-      const what = any(['wave', 'dance', 'hop', 'stretch']);
       say(what);
       yield* act(what, 3);
+      yield* wait(0.8);
+    },
+
+    *dance() {
+      yield* scripts.wander('dance');
+      yield* act('hop', 1.2);
+    },
+
+    /* once round everything, for the fun of it */
+    *lap() {
+      if (me.form !== 'stand') {
+        me.form = 'stand';
+        yield* wait(0.5);
+      }
+      say('lap');
+      const [to] = ['left', 'back', 'lounge', 'outer', 'side'].sort(
+        (a, b) => places[a].distanceTo(camera.position) - places[b].distanceTo(camera.position)
+      );
+      yield* fly(places[to], 'fly', true);
+      at = to;
+      towards = null;
+      yield* turnTo(you());
+      say('landed');
+      yield* act('dust', 1.6);
+      yield* wait(0.6);
+    },
+
+    /* The CV is in the tray with his papers: head first in after it, a fold here
+       and there, and it goes by air. */
+    *cv() {
+      if (me.form !== 'stand') {
+        me.form = 'stand';
+        yield* wait(0.45);
+      }
+      me.gaze = null;
+      say('cv');
+      yield* turnTo(you());
+      yield* act('nod', 1.1);
+      if (me.pos.distanceTo(places.left) > 1.7) {
+        yield* fly(places.left);
+        at = 'left';
+        towards = null;
+      } else yield* walk('left');
+      me.gaze = TRAY;
+      yield* turnTo(towardsYaw(TRAY));
+      yield* wait(0.45);
+
+      // in
+      me.edge = true; // nothing flat there for a shadow
+      me.gaze = null;
+      at = towards = null;
+      const mess = TRAY.clone().setX(TRAY.x - 0.35);
+      yield* vault(TRAY, -Math.PI / 2, 'dive', 0.75);
+      paper.scatter(mess, 3);
+      say('dig');
+      for (const [seconds, count] of [[0.7, 2], [0.65, 2], [0.75, 2]]) {
+        for (let t = 0; t < seconds; ) {
+          const dt = yield;
+          t += dt;
+          me.kick = damp(me.kick, 0.85, 7, dt);
+        }
+        paper.scatter(mess, count);
+      }
+      me.kick = 0;
+      yield* wait(0.3);
+
+      // and out again, with it
+      paper.take();
+      yield* vault(places.left, you(), 'carry', 0.8);
+      at = 'left';
+      me.edge = false;
+      land(bot);
+      sounds.plop(0.4);
+      say('found');
+      yield* turnTo(you());
+      yield* wait(1.9);
+
+      me.gaze = paper.at;
+      paper.turn('fold');
+      yield* wait(0.55);
+      say('crease');
+      for (let i = 0; i < 4; i++) {
+        paper.crease();
+        bot.now.sink = 0.7;
+        yield* wait(0.46);
+      }
+      yield* wait(0.25);
+
+      // past him, once round, and to you
+      const past = new THREE.Vector3(-2.9, 4.3, 2.1);
+      me.gaze = past;
+      yield* turnTo(towardsYaw(past));
+      me.form = 'windup';
+      paper.turn('aim');
+      yield* wait(0.75);
+      say('toss');
+      me.form = 'pitch';
+      yield* wait(0.13);
+      paper.throw(camera);
+      sounds.whoosh();
+      me.gaze = paper.at;
+      yield* wait(0.6);
+      me.form = 'stand';
+      yield* wait(1.3);
+      yield* turnTo(you());
+      while (paper.away) yield;
+      me.gaze = null;
+      say('delivered');
+      me.form = 'bow';
+      yield* wait(1.1);
+      me.form = 'stand';
+      yield* wait(0.5);
+      yield* act('wave', 2.4);
       yield* wait(0.8);
     },
 
@@ -889,7 +1045,38 @@ export function createLife({ me, bot, camera, controls, globe, calm }) {
     it?.release(below(it.at.x, it.at.y, it.at.z, false).y < 1);
   }
 
+  /* it was on its way with the CV, and won't get there: here it is, then */
+  function drop() {
+    if (name !== 'cv' || paper.away) return;
+    paper.hide();
+    deliverCv();
+  }
+  const told = what => getStage().command !== what && setStage({ command: what });
+
+  /* the camera goes round to where a command is best seen */
+  function follow(dt) {
+    const orbit = controls();
+    if (!orbit) return;
+    if (held !== orbit) {
+      held = orbit;
+      orbit.addEventListener('start', () => (view = null));
+    }
+    if (view === null || !orbit.enabled) return;
+    const { position } = camera;
+    const x = position.x - orbit.target.x;
+    const z = position.z - orbit.target.z;
+    swing = damp(swing, clamp(shortest(view - Math.atan2(x, z)) * 0.9, -0.75, 0.75), 2.2, dt);
+    const a = swing * dt;
+    position.x = orbit.target.x + x * Math.cos(a) + z * Math.sin(a);
+    position.z = orbit.target.z + z * Math.cos(a) - x * Math.sin(a);
+  }
+
   function start(what, detail) {
+    drop();
+    if (getStage().command !== what && !asked) {
+      told(null);
+      view = null;
+    }
     // whatever it was doing, its hands are free again
     nano.helping = mouse.held = false;
     phoneProp.taken = false;
@@ -927,11 +1114,29 @@ export function createLife({ me, bot, camera, controls, globe, calm }) {
     fetch() {
       if (globe()?.down && name !== 'fetch') wanted = true;
     },
-    get fetching() {
-      return wanted || hugging || (job && name === 'fetch');
+    /* a command from the visitor */
+    ask(what) {
+      if (!(what in COMMANDS)) return;
+      asked = what;
+      told(what);
+      const side = COMMANDS[what];
+      view = side && Math.atan2(...side);
+      swing = 0;
     },
-    stop() {
+    get asked() {
+      return !!asked;
+    },
+    get fetching() {
+      return wanted || asked === 'fetch' || hugging || (job && name === 'fetch');
+    },
+    /* `again`: it is only on its way in, and will still do as it was told */
+    stop(again) {
       wanted = false;
+      if (!again) {
+        asked = view = null;
+        told(null);
+      }
+      drop();
       if (!job) return;
       job = null;
       name = null;
@@ -953,10 +1158,15 @@ export function createLife({ me, bot, camera, controls, globe, calm }) {
     },
     step(dt, dozing) {
       idle = dozing;
+      follow(dt);
       me.going = me.tap = 0;
       const stage = getStage();
       if (!busy) {
-        if (wanted && globe()?.down) {
+        if (asked) {
+          const what = asked;
+          asked = null;
+          start(what);
+        } else if (wanted && globe()?.down) {
           wanted = false;
           start('fetch');
         } else if (!job && !calm) start(choose());
@@ -970,6 +1180,8 @@ export function createLife({ me, bot, camera, controls, globe, calm }) {
       if (!job.next(dt).done) return;
       if (calm) {
         job = name = null;
+        told(null);
+        view = null;
         me.done();
       } else start(choose());
     },

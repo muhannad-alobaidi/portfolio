@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from 'react';
+import BotCommands from './BotCommands';
 import BrainMark from './brain/BrainMark';
 import { setSound, useSound } from '../utils/sound';
 
@@ -116,37 +117,40 @@ const SectionNav = () => {
   };
 
   return (
-    <nav
-      aria-label="Sections and sound"
-      // on a phone it lies flat beside the logo, clear of everything else
-      className="boot-in fixed right-3 top-3 md:right-6 md:top-1/2 md:-translate-y-1/2 z-50 flex items-center md:flex-col p-1 rounded-full bg-[#04101a]/55 backdrop-blur-md border border-white/10"
-    >
-      <div className="relative flex md:flex-col">
-        {/* one marker that glides from button to button */}
-        <span
-          className="absolute left-1 top-1 w-9 h-9 rounded-full bg-neon/12 border border-neon/35 transition-transform duration-500 ease-out pointer-events-none translate-x-(--at) md:translate-x-0 md:translate-y-(--at)"
-          style={{ '--at': `${active * STEP}px` }}
-        />
-        {SECTIONS.map((section, index) => {
-          const isActive = active === index;
-          return (
-            <button
-              key={section.id}
-              type="button"
-              aria-label={section.label}
-              aria-current={isActive ? 'true' : undefined}
-              onClick={() => goTo(index)}
-              className={`${BUTTON} ${isActive ? 'text-neon' : 'text-white/50 hover:text-white'}`}
-            >
-              <Icon>{section.icon}</Icon>
-              <Tip>{section.label}</Tip>
-            </button>
-          );
-        })}
-      </div>
-      <span className="w-px h-5 mx-1 md:w-5 md:h-px md:mx-0 md:my-1 bg-white/12" />
-      <SoundButton />
-    </nav>
+    // on a phone it lies flat beside the logo, clear of everything else
+    <div className="boot-in fixed right-3 top-3 md:right-6 md:top-1/2 md:-translate-y-1/2 z-50">
+      <nav
+        aria-label="Sections and sound"
+        className="flex items-center md:flex-col p-1 rounded-full bg-[#04101a]/55 backdrop-blur-md border border-white/10"
+      >
+        <div className="relative flex md:flex-col">
+          {/* one marker that glides from button to button */}
+          <span
+            className="absolute left-1 top-1 w-9 h-9 rounded-full bg-neon/12 border border-neon/35 transition-transform duration-500 ease-out pointer-events-none translate-x-(--at) md:translate-x-0 md:translate-y-(--at)"
+            style={{ '--at': `${active * STEP}px` }}
+          />
+          {SECTIONS.map((section, index) => {
+            const isActive = active === index;
+            return (
+              <button
+                key={section.id}
+                type="button"
+                aria-label={section.label}
+                aria-current={isActive ? 'true' : undefined}
+                onClick={() => goTo(index)}
+                className={`${BUTTON} ${isActive ? 'text-neon' : 'text-white/50 hover:text-white'}`}
+              >
+                <Icon>{section.icon}</Icon>
+                <Tip>{section.label}</Tip>
+              </button>
+            );
+          })}
+        </div>
+        <span className="w-px h-5 mx-1 md:w-5 md:h-px md:mx-0 md:my-1 bg-white/12" />
+        <SoundButton />
+      </nav>
+      <BotCommands here={active === 1} />
+    </div>
   );
 };
 

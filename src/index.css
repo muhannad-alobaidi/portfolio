@@ -226,6 +226,151 @@ nav,
   stroke-linejoin: round;
 }
 
+/* telling the robot what to do, see BotCommands.jsx */
+/* the robot's commands: its button, which widens into a row of icons */
+.bot-dock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 46px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 999px;
+  background: rgb(4 16 26 / 0.55);
+  backdrop-filter: blur(12px);
+  transition:
+    background-color 0.4s,
+    border-color 0.4s;
+}
+.bot-dock.is-open {
+  border-color: rgb(75 232 255 / 0.22);
+  background: rgb(4 16 26 / 0.78);
+}
+.bot-dock button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  color: rgb(255 255 255 / 0.62);
+  outline: none;
+  transition:
+    color 0.25s,
+    background-color 0.25s;
+}
+.bot-dock button:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--color-neon);
+}
+.bot-dock .bot-button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+}
+.bot-dock .bot-button:hover,
+.bot-dock.is-open .bot-button,
+.bot-dock .bot-button.is-busy {
+  color: var(--color-neon);
+}
+.bot-button.is-busy::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid transparent;
+  border-top-color: var(--color-neon);
+  border-radius: inherit;
+  animation: bot-busy 1.6s linear infinite;
+}
+@keyframes bot-busy {
+  to {
+    rotate: 360deg;
+  }
+}
+.bot-tray {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.bot-dock .bot-do {
+  width: clamp(27px, 9vw, 36px);
+  height: 36px;
+}
+.bot-dock .bot-do:hover,
+.bot-dock .bot-do[aria-pressed='true'] {
+  background: rgb(75 232 255 / 0.12);
+  color: var(--color-neon);
+}
+.bot-dock .bot-cv {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  margin: 0 4px 0 5px;
+  padding: 0 12px 0 10px;
+  background: rgb(75 232 255 / 0.14);
+  color: var(--color-neon);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.bot-dock .bot-cv:hover {
+  background: rgb(75 232 255 / 0.26);
+}
+.bot-hint {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: rgb(4 16 26 / 0.92);
+  color: #d6e6ee;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  translate: -50% 3px;
+  transition:
+    left 0.3s cubic-bezier(0.22, 0.7, 0.2, 1),
+    opacity 0.2s,
+    translate 0.2s;
+}
+.bot-hint[data-on='true'] {
+  opacity: 1;
+  translate: -50% 0;
+}
+/* closed, the nav is right above it */
+.bot-dock:not(.is-open) .bot-hint {
+  left: auto !important;
+  right: calc(100% + 10px);
+  bottom: 11px;
+  translate: 0;
+}
+.bot-delivery {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 5px 0 16px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 999px;
+  background: rgb(4 16 26 / 0.78);
+  backdrop-filter: blur(12px);
+  color: #d6e6ee;
+  font-size: 12.5px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.bot-delivery button,
+.bot-delivery a {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--color-neon);
+  transition: background-color 0.25s;
+}
+.bot-delivery button:hover,
+.bot-delivery a:hover {
+  background: rgb(75 232 255 / 0.14);
+}
+
 .ask-bubble {
   border: 1px solid rgb(75 232 255 / 0.28);
   border-radius: 20px 20px 20px 5px;
@@ -385,18 +530,6 @@ html {
   height: 100dvh; /* tracks the mobile address bar so sections fill the screen */
   scroll-snap-align: start;
   scroll-snap-stop: always;
-}
-
-/* touch devices: hard mandatory snap + scroll-snap-stop:always fights
-   momentum scrolling and the address-bar show/hide, so relax to proximity
-   and drop the forced per-section stop for a natural feel */
-@media (pointer: coarse) {
-  html {
-    scroll-snap-type: y proximity;
-  }
-  .snap-section {
-    scroll-snap-stop: normal;
-  }
 }
 
 @layer base {

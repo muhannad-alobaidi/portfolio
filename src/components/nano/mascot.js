@@ -106,6 +106,12 @@ export const POSES = {
   push: pose({ ...UPRIGHT, lift: 0.34, lean: 0.17, fwd: 1.42, out: -0.05, grip: 1 }),
   // bent over something low that it moves about, both hands on it
   steer: pose({ lift: 0.24, hipL: -0.1, hipR: -0.1, kneeL: -0.3, kneeR: -0.3, hipZ: -0.02, lean: 0.4, fold: 0.75, fwd: 1.62, out: -0.36, grip: 1, elbow: 0.04, down: 1.05 }),
+  // head first into something, feet in the air
+  dive: pose({ lift: 0.3, lean: 2.3, hipL: 1.65, hipR: 1.4, kneeL: -0.55, kneeR: -0.3, fwd: 2.5, out: 0.15, grip: 1, elbow: 0.3, down: 0.1 }),
+  // a paper plane: drawn back, and let go; and a bow
+  windup: pose({ ...UPRIGHT, hipL: 1.35, hipR: 1.75, fold: -0.26, fwd: 1.75, out: -0.22, grip: 1, elbow: 0.35, down: 0.3 }),
+  pitch: pose({ ...UPRIGHT, hipL: 1.9, hipR: 1.35, fold: 0.42, fwd: 1.95, out: 0.05, grip: 1, down: 0.3 }),
+  bow: pose({ ...UPRIGHT, fold: 0.85, fwd: 0.5, out: 0.1, grip: 1, elbow: 0.9, down: 0.1 }),
   // over the edge, to see what happened down there
   peer: pose({ ...UPRIGHT, fold: 0.42, fwd: -0.5, out: 0.42, grip: 1, down: 0.8 }),
   // hanging by its head from your hand
@@ -119,7 +125,7 @@ export const POSES = {
 };
 /* close enough to another one for the swarm to leave from */
 export const LIKE = {
-  carry: 'stand', push: 'stand', steer: 'stand', peer: 'stand', held: 'stand', fall: 'stand', stoop: 'stand', haul: 'stand',
+  carry: 'stand', push: 'stand', steer: 'stand', dive: 'stand', windup: 'stand', pitch: 'stand', bow: 'stand', peer: 'stand', held: 'stand', fall: 'stand', stoop: 'stand', haul: 'stand',
 };
 /* everything animate() remembers */
 const FRESH = {

@@ -20,6 +20,7 @@ import { sounds } from '../../utils/sound';
 import { HALF, LAYER, LIGHT, LIT, START, everywhere, fromPage, paint } from '../world/page';
 import { takeGlobe } from './globe';
 import { createLife } from './life';
+import { createPaper } from './paper';
 import { visible, watcher } from '../canvas/sight';
 import { animate, buildMascot, land, play, strike } from './mascot';
 import { dockMatrix, nano } from './nano';
@@ -277,6 +278,7 @@ const Robot = ({ progress }) => {
   const trail = useMemo(buildTrail, []);
   const ground = useMemo(buildGround, []);
   const snores = useMemo(buildSnores, []);
+  const paper = useMemo(createPaper, []);
   const place = useRef(null);
   const mouse = useRef({ x: 0, y: 0, moved: 0, stirred: 0 });
   const press = useRef(null); // the pointer that is on it: { id, x, y, since }
@@ -334,9 +336,9 @@ const Robot = ({ progress }) => {
   const life = useMemo(
     () =>
       createLife({
-        me: s, bot, camera, calm, controls: () => get().controls, globe: () => globe.current,
+        me: s, bot, camera, calm, paper, controls: () => get().controls, globe: () => globe.current,
       }),
-    [s, bot, camera, calm, get]
+    [s, bot, camera, calm, paper, get]
   );
 
   useEffect(() => {
@@ -354,7 +356,7 @@ const Robot = ({ progress }) => {
       const seen = other.filter(o => o.yaw === undefined || Math.cos(o.yaw - facing) > -0.1);
       const list = seen.length ? seen : other;
       s.spot = list[(Math.random() * list.length) | 0];
-      life.stop();
+      life.stop(true);
       s.floor = s.spot.at.y;
       s.gaze = null;
       s.asleep = s.begun = s.loose = s.edge = s.trail = false;
@@ -396,6 +398,12 @@ const Robot = ({ progress }) => {
     s.put = put;
     nano.cheer = () => play(bot, 'hop');
     nano.order = () => life.fetch();
+    nano.command = what => {
+      if (!what) return life.stop();
+      life.ask(what);
+      if (what === 'cv') paper.load(gl);
+      if (calm) s.loose = true;
+    };
     bot.heard = act => HEARD[act] && sounds.speak(HEARD[act]);
     s.landed = () => {
       s.ring = 0;
@@ -508,26 +516,28 @@ const Robot = ({ progress }) => {
       globe.current?.reset();
       globe.current?.dispose();
       globe.current = null;
-      nano.visit = nano.cheer = nano.order = null;
+      nano.visit = nano.cheer = nano.order = nano.command = null;
       nano.solid = 0;
       nano.at = null;
     };
-  }, [bot, calm, camera, get, gl, ground, life, progress, s]);
+  }, [bot, calm, camera, get, gl, ground, life, paper, progress, s]);
 
   useEffect(
     () => () => {
       bot.dispose();
+      paper.dispose();
       for (const o of [trail.points, ground.shadow, ground.fallen, ground.ring, ground.mark, snores]) {
         o.geometry.dispose();
         o.material.dispose();
       }
     },
-    [bot, trail, ground, snores]
+    [bot, trail, ground, snores, paper]
   );
 
   /* so that its entrance isn't a hitch: once the room's lights are there, its
      shaders are compiled with them */
   const warmed = useRef(false);
+  const spark = useMemo(() => v => trail.drop(v, 0.05), [trail]);
 
   useFrame(({ clock, size }, delta) => {
     const dt = Math.min(delta, 1 / 20);
@@ -538,9 +548,11 @@ const Robot = ({ progress }) => {
       warmed.current = true;
       root.visible = true;
       gl.compile(root, camera, scene);
+      gl.compile(paper.group, camera, scene);
     }
 
     trail.step(dt);
+    paper.step(dt, camera, spark);
     const it = globe.current;
     if (it) {
       if (paint.room <= 0) it.reset();
@@ -657,7 +669,7 @@ const Robot = ({ progress }) => {
     } else if (!s.path || s.t >= 1) {
       s.bank = damp(s.bank, 0, 6, dt);
       s.rest += dt;
-      living = s.loose || (!calm && s.rest > LINGER);
+      living = s.loose || (!calm && s.rest > (life.asked ? 0.6 : LINGER));
       if (!living) {
         s.yaw += shortest(s.facing - s.yaw) * (1 - Math.exp(-6 * dt));
         // it lands on its feet, and only then lies down
@@ -730,10 +742,13 @@ const Robot = ({ progress }) => {
       sleepy: s.asleep || (!calm && !aloft && !living && idle && !getStage().phone),
     });
     life.after();
+    paper.held(nano.body, camera, dt);
 
     if (talking() && talk.bubble) {
       bot.parts.antenna.updateWorldMatrix(true, false);
-      s.way.setFromMatrixPosition(bot.parts.antenna.matrixWorld).y += 0.24;
+      s.way.setFromMatrixPosition(bot.parts.antenna.matrixWorld);
+      // over its feet, when those are up
+      s.way.y = Math.max(s.way.y + 0.24, nano.form === 'dive' ? s.pos.y + 1.15 : 0);
       s.way.project(camera);
       const x = ((s.way.x + 1) / 2) * size.width;
       const y = Math.max(64, ((1 - s.way.y) / 2) * size.height);
@@ -782,6 +797,7 @@ const Robot = ({ progress }) => {
           <boxGeometry args={[0.8, 1.2, 0.62]} />
         </mesh>
       </group>
+      <primitive object={paper.group} />
       <primitive object={trail.points} />
       <primitive object={ground.shadow} />
       <primitive object={ground.fallen} />
