@@ -33,6 +33,25 @@ const TouchScrollFix = () => {
 
 const WARM_FRAMES = 3;
 
+/*
+  gl.compile() only starts a shader. three.js finishes it the first time it is
+  drawn, and that waits for the GPU: up to 25 ms, whenever something turns up
+  that wasn't in the warm frames (the robot's shadow, say). So finish them here,
+  a few milliseconds a frame, as soon as the driver has them.
+*/
+const FINISH = 4; // ms a frame
+const finished = new WeakSet();
+function finishShaders(gl) {
+  const until = performance.now() + FINISH;
+  for (const program of gl.info.programs) {
+    if (finished.has(program) || !program.isReady()) continue;
+    program.getUniforms();
+    program.getAttributes();
+    finished.add(program);
+    if (performance.now() > until) return;
+  }
+}
+
 const Room = ({ progress, monitor }) => {
   const room = useRef(null);
   const gl = useThree(s => s.gl);
@@ -56,6 +75,7 @@ const Room = ({ progress, monitor }) => {
       sceneReady.current = true;
       forgetFiles();
     }
+    finishShaders(gl);
   });
 
   return (

@@ -1,11 +1,13 @@
 /*
   Synthesised in the browser, so sound costs no download. On, unless it was
   turned off on an earlier visit. A browser only lets a page make sound after the
-  first click, tap or key, so nothing is created before that.
+  first click, tap or key, so nothing is heard before that; what takes long to
+  make is made earlier, or that click would freeze the page (prepare).
 */
 import { useSyncExternalStore } from 'react';
 
-let ctx = null;
+let ctx = null; // not before it may be heard
+let early = null; // the same one, waiting
 let master = null;
 let noise = null;
 let space = null;
@@ -15,7 +17,7 @@ let swarm = null;
 let swarmTone = null;
 let swarmPan = null;
 let close = null;
-let pours = [];
+const pours = [];
 let on = true;
 try {
   on = localStorage.getItem('sound') !== 'off';
@@ -24,15 +26,35 @@ try {
 }
 const listeners = new Set();
 
+const RATE = 48000;
+const makeNoise = () => {
+  const out = new AudioBuffer({ length: RATE * 2, sampleRate: RATE });
+  const data = out.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return out;
+};
+
+/* The slow parts, one at a time, whenever the page has a moment. */
+const PARTS = [
+  () => (early ||= new AudioContext()),
+  () => (noise ||= makeNoise()),
+  ...[0, 1, 2].map(i => () => (pours[i] ||= renderPour())),
+];
+const idle = window.requestIdleCallback || (f => setTimeout(f, 200));
+function prepare(k = 0) {
+  if (!on || ctx || k === PARTS.length) return;
+  PARTS[k]();
+  idle(() => prepare(k + 1), { timeout: 2000 });
+}
+if (document.readyState === 'complete') idle(() => prepare());
+else window.addEventListener('load', () => idle(() => prepare()), { once: true });
+
 function build() {
-  ctx = new AudioContext();
+  PARTS.forEach(make => make()); // whatever is still missing
+  ctx = early;
   master = ctx.createGain();
   master.gain.value = 0;
   master.connect(ctx.destination);
-
-  noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-  const data = noise.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
   // a room to be in: everything soft goes through a long, dark echo
   const echo = ctx.createDelay(2);
@@ -125,7 +147,6 @@ function build() {
   close.type = 'lowpass';
   close.frequency.value = 5200;
   close.connect(master);
-  pours = [0, 1, 2].map(renderPour);
 
   // now and then, a single note
   const drift = () => {
@@ -264,8 +285,8 @@ function hum(from, to, seconds, volume, delay = 0) {
 */
 const POUR = 2;
 function renderPour() {
-  const rate = ctx.sampleRate;
-  const out = ctx.createBuffer(2, rate * (POUR + 0.2), rate);
+  const rate = RATE;
+  const out = new AudioBuffer({ numberOfChannels: 2, length: rate * (POUR + 0.2), sampleRate: rate });
   const sides = [out.getChannelData(0), out.getChannelData(1)];
   const COUNT = 210;
   for (let i = 0; i < COUNT; i++) {

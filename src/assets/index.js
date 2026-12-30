@@ -60,9 +60,9 @@ import project5 from './projects/5.webp';
 import project7 from './projects/7.webp';
 import project10 from './projects/myPortfolio.webp';
 import project11 from './projects/salomaa.webp';
-import baityApp from './projects/baity-app.svg';
-import baityWebsite from './projects/baity-website.svg';
-import baityDashboard from './projects/baity-dashboard.svg';
+import baityApp from './projects/baity-app.webp';
+import baityWebsite from './projects/baity-website.webp';
+import baityDashboard from './projects/baity-dashboard.webp';
 import baityWebsiteShot from './projects/baity-website.jpg';
 import finnairShot from './projects/finnair.jpg';
 import finnairCargoShot from './projects/finnair-cargo.jpg';
@@ -72,8 +72,8 @@ import temrinakDashboardShot from './projects/temrinak-dashboard.jpg';
 import kashfiaWebsiteShot from './projects/kashfia/website.webp';
 import kashfiaSpecialties from './projects/kashfia/01-specialties.webp';
 import kashfiaRequest from './projects/kashfia/02-request.webp';
-import kashfiaDashboard from './projects/kashfia-dashboard.svg';
-import rowadGov from './projects/rowad-gov.svg';
+import kashfiaDashboard from './projects/kashfia-dashboard.webp';
+import rowadGov from './projects/rowad-gov.webp';
 
 const kashfiaScreens = {
   specialties: kashfiaSpecialties,

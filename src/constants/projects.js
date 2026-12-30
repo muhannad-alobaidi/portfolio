@@ -12,7 +12,7 @@
   entry generic (no ministry or product names).
 
   TODO(muhannad): the Baity App + Dashboard entries still use generated
-  mockup images (src/assets/projects/baity-app.svg, baity-dashboard.svg)
+  mockup images (src/assets/projects/baity-app.webp, baity-dashboard.webp)
   and have no public links — drop real screenshots into src/assets/projects
   and fill `links.preview` when those URLs can be shared. (The Baity
   Website, both Finnair entries and all three Temrinak entries now use real
