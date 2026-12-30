@@ -13,8 +13,6 @@ export const coreTracker = {
     scale: 1, // how close it is...
     fit: 1, // ...times what a small window leaves of it
     alpha: 0,
-    rx: 0,
-    ry: 0,
     activity: 0,
     hover: -1, // the node under the cursor
     side: 0, // the half under it: -1 left, 1 right
@@ -26,3 +24,5 @@ export const coreTracker = {
 };
 /* the ring of projects (ring.js), once there has been one */
 export const ringTracker = { current: null };
+/* and the road of the jobs (path.js) */
+export const pathTracker = { current: null };

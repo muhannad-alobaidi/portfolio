@@ -7,6 +7,7 @@
     particleIcon  glyph a contact node is drawn as
     logos         what circles a leaf while it is open, from its tags
     project       its entry in constants/projects: title, highlights, picture
+    name          of the company, for a job
     group, short  the product it belongs to, and which part of that it is
 */
 import {
@@ -130,6 +131,15 @@ const PRODUCTS = {
   'SEK RENEWAL': ['sek', 'SEK'],
   'THIS SITE': ['portfolio', 'This site'],
 };
+/* the companies, as they write themselves */
+const COMPANIES = {
+  'ROWAD AL HELOOL': 'Rowad Al Helool',
+  KASHFIA: 'Kashfia',
+  BAITY: 'Baity',
+  'SEK · FRONTEND': 'SEK',
+  'SEK · WEB': 'SEK',
+  'SEK · TRAINEE': 'SEK',
+};
 const pictures = leaf => {
   const logos = [...new Set((leaf.tags || []).map(t => LOGOS[t]).filter(Boolean))];
   const [id, group, short] = PRODUCTS[leaf.label] || [];
@@ -137,6 +147,7 @@ const pictures = leaf => {
     ...leaf,
     ...(logos.length && { logos }),
     ...(GLYPHS[leaf.label] && { particleIcon: GLYPHS[leaf.label] }),
+    ...(COMPANIES[leaf.label] && { name: COMPANIES[leaf.label] }),
     ...(id && { project: PROJECTS.find(p => p.id === id), group, short }),
   };
 };
@@ -164,5 +175,7 @@ export const BRAIN_GRAPH = {
     ...(node.children && { children: node.children.map(pictures) }),
     // its leaves are pictures on a ring, not dots around a core
     ...(node.label === 'PROJECTS' && { ring: true }),
+    // and these stand along a road through time
+    ...(node.label === 'EXPERIENCE' && { path: true }),
   })),
 };

@@ -269,6 +269,9 @@ const HALVES = {
   CONTACT: [1, 0],
 };
 
+// it is only ever seen from the front, which is its best side
+const FRONT = new THREE.Euler(-0.12, 0, 0);
+
 const TwinBrain = ({ progress, nodes }) => {
   const still = useMemo(prefersReducedMotion, []);
   const wakes = useMemo(
@@ -354,7 +357,6 @@ const TwinBrain = ({ progress, nodes }) => {
       own: new THREE.Matrix4(),
       at: new THREE.Vector3(),
       q: new THREE.Quaternion(),
-      e: new THREE.Euler(0, 0, 0, 'XYZ'),
       scale: new THREE.Vector3(),
     }),
     []
@@ -411,10 +413,6 @@ const TwinBrain = ({ progress, nodes }) => {
       sounds.note(0.025)
     );
     const lift = still ? 0 : Math.sin(s.sway * 0.9) * 2.5;
-    // never its back: a drag turns it, and it leans against it
-    const lean = (a, most) => most * Math.tanh(a / most);
-    const yaw = Math.sin(s.sway * 0.31) * 0.2 + lean(c.ry, 0.75);
-    const pitch = -0.12 + Math.sin(s.sway * 0.23) * 0.06 + lean(c.rx, 0.6);
     // how close it is, and so how big: the engine's camera
     const near = c.scale / c.fit;
     v.at
@@ -425,9 +423,9 @@ const TwinBrain = ({ progress, nodes }) => {
       )
       .divideScalar(near);
     v.at.z = PLANE - PLANE / near;
-    v.q.setFromEuler(v.e.set(pitch, yaw, 0));
+    v.q.setFromEuler(FRONT);
     v.own.compose(v.at, v.q, v.scale.setScalar(reach * unit));
-    // a drag turns the brain, not what circles it: that would hit the nodes
+    // what circles it stands upright
     orbits.group.quaternion.copy(v.q).invert();
     group.matrix.multiplyMatrices(fromPage(camera, v.page), v.own);
     group.matrixWorldNeedsUpdate = true;

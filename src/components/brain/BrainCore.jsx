@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 /*
   The part of the brain section that lives in the World's scene: the brain
-  itself, the ring of projects, and the contact icons made of particles.
+  itself, the ring of projects, the road of the jobs, and the contact icons made of particles.
 */
 import { useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
@@ -9,6 +9,7 @@ import { BRAIN_GRAPH } from './brainData';
 import TwinBrain from './TwinBrain';
 import GlyphField from './GlyphField';
 import ProjectRing from './ProjectRing';
+import TimeRoad from './TimeRoad';
 
 // icons of the glyph nodes (contact channels), in node order
 const ICONS = (
@@ -31,6 +32,7 @@ const BrainCore = ({ progress }) => {
     <group ref={group}>
       <TwinBrain progress={progress} nodes={BRAIN_GRAPH.children} />
       <ProjectRing leaves={PROJECTS} progress={progress} />
+      <TimeRoad />
       {ICONS.length > 0 && <GlyphField icons={ICONS} />}
     </group>
   );

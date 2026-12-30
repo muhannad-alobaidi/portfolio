@@ -1,6 +1,7 @@
 import { band } from '../../utils/sceneTransition';
 import { maxDpr, prefersReducedMotion } from '../../utils/device';
 import { kin } from './links';
+import { createPath } from './path';
 import { createRing } from './ring';
 import { rest, spring } from './spring';
 
@@ -18,8 +19,9 @@ import { rest, spring } from './spring';
   node, dipping out far enough to glimpse the constellation in between.
 
   Inside, a click opens a leaf: the camera moves up to it and leaves room for the
-  words beside it (NodeDetail.jsx). The projects have no core and no dots, they
-  are pictures on a ring (ring.js).
+  words beside it (NodeDetail.jsx). Two nodes have a stage of their own instead of
+  a core and dots: the projects are pictures on a ring (ring.js), the jobs stand
+  along a road (path.js).
 */
 
 const PHI = (1 + Math.sqrt(5)) / 2;
@@ -168,6 +170,8 @@ export function createBrain(canvas, opts = {}) {
   const onBackMove = opts.onBackMove || (() => {});
   // which leaf of the focused node is open, or -1
   const onOpen = opts.onOpen || (() => {});
+  // another one has come to the front of a stage
+  const onPass = opts.onPass || (() => {});
   // fired whenever the brain leaves / returns to the main view (covers the
   // flight transitions too) so the host can lock page scroll while engaged
   const onEngagedChange = opts.onEngagedChange || (() => {});
@@ -175,10 +179,10 @@ export function createBrain(canvas, opts = {}) {
   // when provided, glyph nodes (particleIcon) are rendered by an external
   // GPU particle overlay; the engine just streams anchors into this ref
   const glyphTracker = opts.glyphTracker || null;
-  // likewise the brain in the middle (TwinBrain.jsx): where it is, how it is
-  // turned and what is awake in it
+  // likewise the brain in the middle (TwinBrain.jsx): where it is and what is
+  // awake in it
   const coreTracker = opts.coreTracker || null;
-  const ringTracker = opts.ringTracker || { current: null };
+  const stageTrackers = opts.stageTrackers || {}; // by the stage's `tracker`
   const calm = prefersReducedMotion();
   // scroll position, 0..3. You arrive from far away and leave straight through
   const progress = opts.progress || { current: 2 };
@@ -346,7 +350,11 @@ export function createBrain(canvas, opts = {}) {
     const logos = node.orbiters || [];
     return {
       nodes: children,
-      ring: node.ring ? createRing(children, calm) : null,
+      stage: node.ring
+        ? createRing(children, calm)
+        : node.path
+          ? createPath(children, calm)
+          : null,
       close: children.map(() => rest()), // 1: this one is open
       logos: children.map(() => null), // what circles it then
       orbiters: logos.map((src, i) => ({
@@ -402,12 +410,12 @@ export function createBrain(canvas, opts = {}) {
     const w = W / DPR;
     const h = H / DPR;
     const f = subFrame(focusIdx, t);
-    const { nodes, ring } = subOf(focusIdx);
+    const { nodes, stage } = subOf(focusIdx);
     const taken = [[w / 2 - 190, w / 2 + 190, h - 70, h]]; // the way to the next ones
-    if (ring) taken.push([w * 0.06, w * 0.94, h * 0.17, h * 0.8]);
+    if (stage) taken.push(...stage.taken(w, h));
     taken.push(w > 900 ? [0, 312, h - 200, h] : [0, w, h - 98, h]);
-    if (!ring) taken.push([f.x / DPR - 62, f.x / DPR + 62, f.y / DPR - 62, f.y / DPR + 62]);
-    (ring ? [] : nodes).forEach((node, i) => {
+    if (!stage) taken.push([f.x / DPR - 62, f.x / DPR + 62, f.y / DPR - 62, f.y / DPR + 62]);
+    (stage ? [] : nodes).forEach((node, i) => {
       const [x, y] = ringPos(i, nodes.length, t, f).map(v => v / DPR);
       const icon = node.particleIcon ? 62 : 12;
       const half = Math.max(icon, node.label.length * 4.2);
@@ -460,8 +468,8 @@ export function createBrain(canvas, opts = {}) {
     threads = [];
     onHover(null, 0, 0);
     if (i >= 0) {
-      sub.ring?.show(i);
-      if (!sub.ring) {
+      sub.stage?.show(i);
+      if (!sub.stage) {
         kickCluster(sub.clusters[i], 9);
         if (glyphTracker && sub.clusters[i]) glyphTracker.current.kick = 1;
         for (let k = 0; k < 7; k++)
@@ -471,16 +479,18 @@ export function createBrain(canvas, opts = {}) {
     }
     onOpen(i);
   }
-  /* on or back by one: the open leaf, or what is in front on the ring */
+  /* on or back by one: the open leaf, or what is in front on the stage */
   function stepOn(way) {
     if (mode !== 'focus') return;
     const now = performance.now();
     if (now - steppedAt < 420) return;
-    const { nodes, ring } = subOf(focusIdx);
+    const { nodes, stage } = subOf(focusIdx);
     if (!nodes.length) return;
     steppedAt = now;
-    if (openIdx >= 0) open((openIdx + way + nodes.length) % nodes.length);
-    else if (ring) ring.step(way);
+    if (openIdx >= 0) {
+      const next = stage ? stage.next(openIdx, way) : openIdx + way;
+      open((next + nodes.length) % nodes.length);
+    } else if (stage) stage.step(way);
     else open(way > 0 ? 0 : nodes.length - 1);
   }
   /* whatever is open closes before the camera leaves */
@@ -496,9 +506,9 @@ export function createBrain(canvas, opts = {}) {
     wakeSurge();
     const wanted = pending;
     pending = -1;
-    const { ring } = subOf(focusIdx);
+    const { stage } = subOf(focusIdx);
     const first = lit.leaf.get(focusIdx)?.values().next().value;
-    if (ring && first !== undefined) ring.show(first);
+    if (stage && first !== undefined) stage.show(first);
     emitFocus();
     if (wanted >= 0) open(wanted);
   }
@@ -556,8 +566,8 @@ export function createBrain(canvas, opts = {}) {
   function pick(x, y, t) {
     if (mode !== 'main' && mode !== 'focus') return { n: null, core: false };
     const { nodes, frame, sub } = activeNodes();
-    if (sub?.ring) {
-      const i = sub.ring.pick(x / DPR, y / DPR);
+    if (sub?.stage) {
+      const i = sub.stage.pick(x / DPR, y / DPR);
       return { n: i < 0 ? null : i, core: false };
     }
     for (let i = 0; i < nodes.length; i++) {
@@ -596,7 +606,7 @@ export function createBrain(canvas, opts = {}) {
       const dx = e.clientX - lastMX,
         dy = e.clientY - lastMY;
       dragMoved += Math.abs(dx) + Math.abs(dy);
-      if (mode === 'focus' && openIdx < 0) subOf(focusIdx).ring?.drag(dx);
+      if (mode === 'focus' && openIdx < 0) subOf(focusIdx).stage?.drag(dx);
       uRY += dx * 0.008;
       uRX += dy * 0.008;
       vRY = dx * 0.0035;
@@ -612,7 +622,7 @@ export function createBrain(canvas, opts = {}) {
     // a finger that has left points at nothing any more
     if (e.pointerType === 'touch') mouseX = mouseY = -1e4;
     if (dragMoved >= 6) {
-      if (mode === 'focus') subOf(focusIdx).ring?.drop();
+      if (mode === 'focus') subOf(focusIdx).stage?.drop();
       return;
     }
     const { n: hit, core } = pick(px, py, performance.now());
@@ -622,7 +632,7 @@ export function createBrain(canvas, opts = {}) {
         return;
       }
       const { nodes, frame, sub } = activeNodes();
-      if (!sub.ring) {
+      if (!sub.stage) {
         const [x, y] = ringPos(hit, nodes.length, performance.now(), frame);
         ripples.push({ x, y, r: 10 * DPR, max: 70 * DPR, a: 0.9 });
       }
@@ -836,8 +846,8 @@ export function createBrain(canvas, opts = {}) {
     if (!threads.length || openIdx < 0 || near.v < 0.4 || W / DPR < 900) return;
     const from = canvas.getBoundingClientRect();
     let x, y;
-    if (sub.ring) {
-      const [, top, right, bottom] = sub.ring.panels[openIdx].box;
+    if (sub.stage) {
+      const [, top, right, bottom] = sub.stage.panels[openIdx].box;
       x = (right + 8) * DPR;
       y = ((top + bottom) / 2) * DPR;
     } else {
@@ -873,29 +883,6 @@ export function createBrain(canvas, opts = {}) {
         cx.arc(px, py, 2 * DPR, 0, 7);
         cx.fill();
       }
-    });
-  }
-
-  /* The names under the products on the ring. */
-  function drawRingLabels(ring, alpha) {
-    const away = alpha * (1 - ring.aside.v);
-    if (away < 0.03) return;
-    cx.textAlign = 'center';
-    ring.slots.forEach(({ name, items }) => {
-      const parts = items.map(i => ring.panels[i]);
-      const { far } = parts[0];
-      const a = away * Math.max(0, 1 - far * (W / DPR < 900 ? 1.6 : 0.75));
-      if (a < 0.03) return;
-      const x = ((parts[0].box[0] + parts[0].box[2]) / 2) * DPR;
-      const y = Math.max(...parts.map(p => p.box[3])) * DPR;
-      cx.font = `600 ${(19 - 5 * Math.min(1, far)) * DPR}px Poppins, sans-serif`;
-      cx.fillStyle = `rgba(255,255,255,${a})`;
-      cx.fillText(name, x, y + 34 * DPR);
-      const kinds = items.map(i => mainNodes[focusIdx].children[i].short).filter(Boolean);
-      if (!kinds.length || far > 0.5) return;
-      cx.font = `400 ${13 * DPR}px Poppins, sans-serif`;
-      cx.fillStyle = `rgba(180,225,240,${0.85 * a * (1 - far * 2)})`;
-      cx.fillText(kinds.join('  ·  '), x, y + 56 * DPR);
     });
   }
 
@@ -1010,6 +997,22 @@ export function createBrain(canvas, opts = {}) {
     else sub._front = () => drawList(front);
   }
 
+  /* What an open leaf turns into: a small core, with its technologies around it. */
+  function drawOpened(sub, t, f, whole) {
+    sub.nodes.forEach((_, i) => {
+      const p = sub.stage.panels[i];
+      if (!p.core || p.out.v < 0.02) return;
+      const own = { x: p.core[0] * DPR, y: p.core[1] * DPR, s: 0.72 * f.s * p.out.v };
+      drawLeafCore(sub, i, t, own, p.out.v * whole);
+    });
+  }
+  function drawLeafCore(sub, i, t, own, alpha) {
+    drawOrbiters({ orbiters: logosOf(sub, i), front: (sub.own ||= {}) }, t, own, alpha);
+    drawCore3D(t, own, alpha * 0.8);
+    sub.own.draw?.();
+    sub.own.draw = null;
+  }
+
   // a graph's node ring: dots/clusters, labels
   function drawNodes(nodes, sub, t, f, whole, interactive, isRoot, glow) {
     if (whole <= 0.02) return;
@@ -1031,10 +1034,7 @@ export function createBrain(canvas, opts = {}) {
       } else {
         if (at > 0.02) {
           const own = { x, y, s: 0.62 * f.s * at };
-          drawOrbiters({ orbiters: logosOf(sub, i), front: (sub.own ||= {}) }, t, own, at * whole);
-          drawCore3D(t, own, at * whole * 0.8);
-          sub.own.draw?.();
-          sub.own.draw = null;
+          drawLeafCore(sub, i, t, own, at * whole);
           if (at > 0.6) continue;
         }
         const ringPulse = (1 + Math.sin(t / 600 + i * 5) * 0.18) * (hot ? 1.7 : 1);
@@ -1096,9 +1096,9 @@ export function createBrain(canvas, opts = {}) {
 
   // where the words about a node go, in css px
   function tipAt(i, nodes, t, frame) {
-    const ring = mode === 'focus' && subOf(focusIdx).ring;
-    if (!ring) return ringPos(i, nodes.length, t, frame).map(v => v / DPR);
-    const [l, top, right] = ring.panels[i].box;
+    const stage = mode === 'focus' && subOf(focusIdx).stage;
+    if (!stage) return ringPos(i, nodes.length, t, frame).map(v => v / DPR);
+    const [l, top, right] = stage.panels[i].box;
     return [(l + right) / 2, Math.max(150, top + 20)];
   }
 
@@ -1181,17 +1181,17 @@ export function createBrain(canvas, opts = {}) {
     const sec = dt / 1000;
     const glide = calm ? 0.01 : 0.85;
     const [lx, ly] =
-      here && !here.ring && openIdx >= 0 ? nodeAnchor(openIdx, here.nodes.length, t) : [0, 0];
+      here && !here.stage && openIdx >= 0 ? nodeAnchor(openIdx, here.nodes.length, t) : [0, 0];
     const tight = W / DPR < 900;
-    const moved = openIdx >= 0 && !here.ring;
+    const moved = openIdx >= 0 && !here.stage;
     spring(near, openIdx >= 0 ? 1 : 0, sec, glide);
     spring(offX, lx, sec, glide);
     spring(offY, ly, sec, glide);
     spring(shiftX, moved && !tight ? -0.21 : 0, sec, glide);
-    spring(shiftY, moved && tight ? -0.24 : 0, sec, glide);
+    spring(shiftY, moved && tight ? -0.24 : (mode !== 'flyOut' && here?.stage?.lift) || 0, sec, glide);
     here?.close.forEach((o, i) => spring(o, i === openIdx ? 1 : 0, sec, glide));
     camC = [camC[0] + offX.v * SUB_SCALE, camC[1] + offY.v * SUB_SCALE];
-    if (here && !here.ring) camZ *= 1 + 0.25 * near.v;
+    if (here && !here.stage) camZ *= 1 + 0.25 * near.v;
 
     // notify the host when we enter/leave the main view (lock page scroll)
     const engaged = mode !== 'main';
@@ -1200,7 +1200,7 @@ export function createBrain(canvas, opts = {}) {
       onEngagedChange(engaged);
     }
 
-    if (!here?.ring && Math.random() < 0.004 + activity * 0.1) {
+    if (!here?.stage && Math.random() < 0.004 + activity * 0.1) {
       const { nodes } = activeNodes();
       spawnPulse(undefined, nodes.length);
     }
@@ -1221,7 +1221,7 @@ export function createBrain(canvas, opts = {}) {
     if (persistent.length) drawEdges(n, t, fMain, 0.5, persistent);
     clearCore(fMain);
     // and pass behind the pictures
-    here?.ring?.panels.forEach(({ box: [l, top, r, b], alpha }) => {
+    if (here?.stage?.solid) here.stage.panels.forEach(({ box: [l, top, r, b], alpha }) => {
       if (alpha > 0.3) cx.clearRect(l * DPR, top * DPR, (r - l) * DPR, (b - top) * DPR);
     });
 
@@ -1249,10 +1249,10 @@ export function createBrain(canvas, opts = {}) {
           (coreF.y + (tight ? m * 0.36 + 60 * DPR : 0)) / DPR
         );
       } else if (hoverN !== prevHover || (wasSide && !side)) {
-        if (hoverN !== null) {
+        if (hoverN !== null && !here?.stage?.quiet) {
           onHover(nodes[hoverN], ...tipAt(hoverN, nodes, t, frame));
         } else onHover(null, 0, 0);
-      } else if (hoverN !== null) {
+      } else if (hoverN !== null && !here?.stage?.quiet) {
         onHover(nodes[hoverN], ...tipAt(hoverN, nodes, t, frame), true);
       }
     } else {
@@ -1267,7 +1267,9 @@ export function createBrain(canvas, opts = {}) {
 
     // ---- sub-brains: each lives tiny inside its node and scales with the camera ----
     // visible when its on-screen scale is meaningful
-    if (ringTracker.current) ringTracker.current.alpha = 0;
+    Object.values(stageTrackers).forEach(({ current }) => {
+      if (current) current.alpha = 0;
+    });
     const subVisible = [];
     if (focusIdx >= 0) subVisible.push(focusIdx);
     if (sideFrom >= 0 && sideFrom !== focusIdx) subVisible.push(sideFrom);
@@ -1280,17 +1282,23 @@ export function createBrain(canvas, opts = {}) {
         // crossfade between departure and arrival sub-brains
         a *= idx === focusIdx ? easeInOutCubic(anim) : 1 - easeInOutCubic(anim);
       }
-      if (s.ring) {
-        s.ring.update({
-          dt: sec, t, w: W / DPR, h: H / DPR, x0: f.x / DPR, y0: f.y / DPR,
+      if (s.stage) {
+        s.stage.update({
+          dt: sec, t, w: W / DPR, h: H / DPR, x0: f.x / DPR, y0: f.y / DPR - shiftY.v * (H / DPR),
           scale: Math.min(1.2, f.s), alpha: a,
           open: idx === focusIdx ? openIdx : -1,
           hot: mode === 'focus' && hoverN !== null ? hoverN : -1,
           lit: lit.leaf.get(idx),
+          mx: mouseX / DPR, my: mouseY / DPR,
         });
-        ringTracker.current = s.ring;
+        stageTrackers[s.stage.tracker].current = s.stage;
+        if (s.stage.front !== s.passed) {
+          if (s.passed !== undefined && a > 0.9) onPass(s.stage.tracker);
+          s.passed = s.stage.front;
+        }
         if (idx === focusIdx) {
-          drawRingLabels(s.ring, a);
+          s.stage.draw(cx, DPR, a);
+          drawOpened(s, t, f, a);
           drawThreads(t, s, f);
         }
         continue;
@@ -1343,8 +1351,6 @@ export function createBrain(canvas, opts = {}) {
       c.scale = camZ * fit;
       c.fit = fit;
       c.alpha = mainA;
-      c.rx = uRX;
-      c.ry = uRY;
       c.activity = activity;
       c.hover = mode === 'main' && hoverN !== null ? hoverN : -1;
       c.side = hoverSide;
@@ -1358,7 +1364,7 @@ export function createBrain(canvas, opts = {}) {
       drawPulses(n, t, fMain, 1);
       clearCore(fMain);
       drawCaption(fMain, mainA * band(progress.current, 1.8, 2));
-    } else if (mode === 'focus' && !here.ring) drawPulses(subOf(focusIdx).nodes.length, t, subFrame(focusIdx, t), 1);
+    } else if (mode === 'focus' && !here.stage) drawPulses(subOf(focusIdx).nodes.length, t, subFrame(focusIdx, t), 1);
 
     // ---- ripples ----
     for (let i = ripples.length - 1; i >= 0; i--) {
@@ -1431,7 +1437,7 @@ export function createBrain(canvas, opts = {}) {
       if (!fly || goal < 0) return;
       if (mode === 'main') flyIn(goal);
       else if (goal !== focusIdx) flySide(goal);
-      else if (openIdx < 0) subOf(goal).ring?.show([...lit.leaf.get(goal)][0]);
+      else if (openIdx < 0) subOf(goal).stage?.show([...lit.leaf.get(goal)][0]);
     },
     back: flyOut,
     focusNode: flySide,
@@ -1451,7 +1457,7 @@ export function createBrain(canvas, opts = {}) {
     },
     dispose() {
       disposed = true;
-      ringTracker.current = null;
+      Object.values(stageTrackers).forEach(o => (o.current = null));
       if (lastEngaged) onEngagedChange(false); // never leave the page locked
       cancelAnimationFrame(rafId);
       ro.disconnect();

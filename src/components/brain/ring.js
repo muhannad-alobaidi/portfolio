@@ -51,11 +51,16 @@ export function createRing(leaves, calm) {
   let since = 0;
   let unit = 100; // css px in a page unit
   let fit = 1;
+  let small = false;
 
   // the short way round from where it is
   const near = slot => goal + ((((slot - goal) % N) + N + N / 2) % N) - N / 2;
 
   return {
+    tracker: 'ring',
+    solid: true, // nothing shows through the pictures
+    taken: (w, h) => [[w * 0.06, w * 0.94, h * 0.17, h * 0.8]],
+    next: (i, way) => i + way,
     slots,
     panels,
     turn,
@@ -84,7 +89,7 @@ export function createRing(leaves, calm) {
       this.alpha = alpha;
       unit = h / 2 / HALF;
       const half = w / 2 / unit;
-      const narrow = w < 900;
+      const narrow = (small = w < 900);
       fit = Math.min(1, half / 2.7);
 
       since = open >= 0 || hot >= 0 ? 0 : since + dt * 1000;
@@ -159,6 +164,29 @@ export function createRing(leaves, calm) {
         if (best < 0 || p.z > panels[best].z) best = i;
       });
       return best;
+    },
+
+    /* the names under the products */
+    draw(cx, dpr, alpha) {
+      const away = alpha * (1 - aside.v);
+      if (away < 0.03) return;
+      cx.textAlign = 'center';
+      slots.forEach(({ name, items }) => {
+        const parts = items.map(i => panels[i]);
+        const { far } = parts[0];
+        const a = away * Math.max(0, 1 - far * (small ? 1.6 : 0.75));
+        if (a < 0.03) return;
+        const x = ((parts[0].box[0] + parts[0].box[2]) / 2) * dpr;
+        const y = Math.max(...parts.map(p => p.box[3])) * dpr;
+        cx.font = `600 ${(19 - 5 * Math.min(1, far)) * dpr}px Poppins, sans-serif`;
+        cx.fillStyle = `rgba(255,255,255,${a})`;
+        cx.fillText(name, x, y + 34 * dpr);
+        const kinds = items.map(i => leaves[i].short).filter(Boolean);
+        if (!kinds.length || far > 0.5) return;
+        cx.font = `400 ${13 * dpr}px Poppins, sans-serif`;
+        cx.fillStyle = `rgba(180,225,240,${0.85 * a * (1 - far * 2)})`;
+        cx.fillText(kinds.join('  ·  '), x, y + 56 * dpr);
+      });
     },
   };
 }

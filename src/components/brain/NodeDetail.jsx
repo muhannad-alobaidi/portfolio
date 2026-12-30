@@ -17,8 +17,7 @@ const nice = label =>
     .map((w, i) => AS_IS[w] || (i ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase()))
     .join(' ')
     .replace(/· (\p{Ll})/gu, (_, c) => `· ${c.toUpperCase()}`);
-const JOBS = { 'ROWAD AL HELOOL': 'Rowad Al Helool', 'SEK · WEB': 'SEK', 'SEK · FRONTEND': 'SEK', 'SEK · TRAINEE': 'SEK' };
-const nameOf = node => node.project?.title || JOBS[node.label] || nice(node.label);
+const nameOf = node => node.project?.title || node.name || nice(node.label);
 const metaOf = node =>
   node.project ? `${node.project.role} · ${node.project.year}` : node.sub;
 

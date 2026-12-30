@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { createBrain } from './brainEngine';
 import { BRAIN_GRAPH } from './brainData';
-import { coreTracker, glyphTracker, ringTracker } from './trackers';
+import { coreTracker, glyphTracker, pathTracker, ringTracker } from './trackers';
 import AskBrain from './AskBrain';
 import BrainMark from './BrainMark';
 import NodeDetail from './NodeDetail';
@@ -39,7 +39,7 @@ const BrainSection = ({ progress }) => {
     const brain = createBrain(canvasRef.current, {
       glyphTracker,
       coreTracker,
-      ringTracker,
+      stageTrackers: { ring: ringTracker, path: pathTracker },
       progress,
       onHover: (node, x, y, moveOnly) => {
         const card = cardRef.current;
@@ -82,6 +82,7 @@ const BrainSection = ({ progress }) => {
       onEngagedChange: engaged => {
         document.body.classList.toggle('no-scroll', engaged);
       },
+      onPass: stage => stage === 'path' && sounds.tap(),
       onOpen: leaf => {
         setOpen(leaf);
         if (leaf >= 0) sounds.curious();
