@@ -20,6 +20,20 @@ export const smoothstep = t => {
 /* Eased 0..1 ramp as `p` crosses from `a` to `b`. */
 export const band = (p, a, b) => smoothstep((p - a) / (b - a));
 
+/* The way in through his ear, in scroll: it opens, is as wide as the window,
+   its end comes in sight, and is behind you. */
+export const TUNNEL = { from: 1.42, wide: 1.57, end: 1.76, to: 1.95 };
+/* how far to the side its far end lies, in halves of the window's height;
+   straight again by the time that end opens on the brain */
+export const bend = p => {
+  const wind = 0.34 * band(p, TUNNEL.from, TUNNEL.wide) * (1 - band(p, 1.64, TUNNEL.end));
+  return [Math.sin(p * 21) * wind, Math.cos(p * 17) * wind * 0.6];
+};
+
+/* how much of a tunnel there is around you */
+export const inTunnel = p =>
+  band(p, TUNNEL.from, TUNNEL.wide) * (1 - band(p, TUNNEL.end, TUNNEL.to));
+
 /*
   Layer opacities. Deliberately reaching 0/1 with room to spare either side of
   each snap point, so a settled section is always exactly one opaque layer.
@@ -28,10 +42,10 @@ export function opacities(p) {
   return {
     // out through the start of the loop, in again at the end of it
     hero: Math.max(1 - band(p, 0.05, 0.55), band(p, 2.4, 2.9)),
-    // gone before the camera sets off for the monitor
+    // gone before the camera sets off for his ear
     pc: band(p, 0.6, 0.95) * (1 - band(p, 1.05, 1.35)),
     // you fly on through the brain, and the hero gathers behind it
-    brain: band(p, 1.44, 1.74) * (1 - band(p, 2.3, 2.65)),
+    brain: band(p, 1.78, 1.94) * (1 - band(p, 2.3, 2.65)),
   };
 }
 

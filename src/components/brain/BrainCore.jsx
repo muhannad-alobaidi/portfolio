@@ -4,8 +4,9 @@
   itself, the ring of projects, the road of the jobs, the line that draws
   him, the things to reach him by, and the steps of what he studied.
 */
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
+import { modelsHere } from '../../utils/preloadScenes';
 import { BRAIN_GRAPH } from './brainData';
 import TwinBrain from './TwinBrain';
 import ContactThings from './ContactThings';
@@ -13,8 +14,12 @@ import ProjectRing from './ProjectRing';
 import OneLine from './OneLine';
 import SkillTree from './SkillTree';
 import StudyThings from './StudyThings';
-import RoadMan from './RoadMan';
 import TimeRoad from './TimeRoad';
+
+// not before his model, or it would be fetched a second time
+const RoadMan = lazy(() =>
+  Promise.all([import('./RoadMan'), modelsHere]).then(([m]) => m)
+);
 
 const PROJECTS = BRAIN_GRAPH.children.find(c => c.ring).children;
 

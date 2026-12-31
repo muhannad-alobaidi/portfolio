@@ -19,6 +19,7 @@ import Robot from '../nano/Robot';
 import { nano } from '../nano/nano';
 import Director from './Director';
 import Sky from './Sky';
+import Tunnel from './Tunnel';
 import { FOV, LAYER, START, everywhere, paint } from './page';
 import { maxDpr } from '../../utils/device';
 import { modelsHere } from '../../utils/preloadScenes';
@@ -109,6 +110,7 @@ const World = memo(function World({ progress, monitor, brain }) {
       )}
       <Director progress={progress} sky={sky} />
       <Sky group={sky} />
+      <Tunnel progress={progress} />
       <ErrorBoundary fallback={<group />}>
         <Suspense fallback={null}>
           <Room progress={progress} monitor={monitor} />

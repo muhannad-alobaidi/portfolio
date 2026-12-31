@@ -2,7 +2,7 @@
   The loading screen, written straight into index.html (see vite.config.js) so
   that it is there with the first paint, before any other script.
 
-  Bots fly in and build the <MA/> mark, as many as there are bytes. They live in
+  Bots fly in and build the <MA/> mark, as many as has been loaded. They live in
   a worker: unpacking models and compiling shaders holds up the page's own thread
   for a fifth of a second at a time, and nothing of that shows here. The mark
   is the very shape, size and place in which the real swarm waits underneath
@@ -10,6 +10,7 @@
 
   A plain script: no imports, and fly() has to make sense on its own.
 */
+/* global PACKS */
 (() => {
   /* the flight, in a worker or, where there is none for a canvas, on the page */
   function fly(tell) {
@@ -226,41 +227,71 @@
   const resize = () => send({ view: view() });
   addEventListener('resize', resize);
 
-  /* The models, fetched here so that every byte counts. The sizes are only for
-     a server that doesn't say; null means the loader has to get it itself. */
+  /* First the code, for the name needs nothing else: so far the bots go by that. */
+  const code = new Set(
+    [
+      ...document.querySelectorAll(
+        'link[rel=modulepreload], script[type=module], link[rel=stylesheet]:not([media=print])'
+      ),
+    ].map(e => e.href || e.src)
+  );
+  const came = () =>
+    performance.getEntriesByType('resource').filter(e => code.has(e.name));
+  const watch = new PerformanceObserver(
+    () =>
+      code.size && send({ goal: 0.05 + (0.7 * came().length) / code.size })
+  );
+  watch.observe({ type: 'resource' });
+
+  /* Then what the workstation is made of, once load() is called. PACKS comes
+     from vite.config.js: what a loader will ask for, the gzipped file that has
+     it (or itself, when developing) and its size. null means that the loader
+     has to get it the ordinary way. */
   const files = {};
-  const parts = [];
-  const count = () => {
-    const sum = key => parts.reduce((n, p) => n + p[key], 0);
-    send({ goal: 0.05 + 0.8 * Math.min(1, sum('got') / sum('size')) });
+  const total = PACKS.reduce((n, p) => n + p[2], 0);
+  let got = 0;
+  let load;
+  const asked = new Promise(resolve => (load = resolve));
+  const fetchPack = async ([url, pack]) => {
+    await asked;
+    const packed = pack !== url;
+    const unzip = packed && new DecompressionStream('gzip');
+    const r = await fetch(pack, { priority: 'low' });
+    if (!r.ok) throw r;
+    const count = new TransformStream({
+      transform(chunk, out) {
+        got += chunk.length;
+        if (total) send({ goal: 0.75 + 0.2 * Math.min(1, got / total) });
+        out.enqueue(chunk);
+      },
+    });
+    let body = r.body.pipeThrough(count);
+    if (packed) body = body.pipeThrough(unzip);
+    const file = new Response(body);
+    return url.endsWith('.js') ? file.text() : file.arrayBuffer();
   };
-  for (const url of ['/muha/muha.glb', '/muha/desk.glb']) {
-    const part = { got: 0, size: 4e6 };
-    parts.push(part);
-    files[url] = (async () => {
-      const r = await fetch(url, { priority: 'low' });
-      if (!r.ok) throw r;
-      part.size = +r.headers.get('content-length') || part.size;
-      const reader = r.body.getReader();
-      const chunks = [];
-      for (;;) {
-        const { done: end, value } = await reader.read();
-        if (end) break;
-        chunks.push(value);
-        part.got += value.length;
-        count();
-      }
-      part.size = part.got;
-      return new Blob(chunks).arrayBuffer();
-    })().catch(() => null);
-  }
+  for (const pack of PACKS) files[pack[0]] = fetchPack(pack).catch(() => null);
+
+  /* how many ms the rest will take, at the speed the code came in */
+  const left = () => {
+    const all = came();
+    const bytes = all.reduce((n, e) => n + e.encodedBodySize, 0);
+    if (!bytes) return 0;
+    const since = Math.min(...all.map(e => e.startTime));
+    const until = Math.max(...all.map(e => e.responseEnd));
+    return ((total - got) * (until - since)) / bytes;
+  };
 
   window.__boot = {
     el,
     files,
     built,
+    load,
+    left,
+    share: () => (total ? got / total : 0),
     ready: () => send({ rush: true }),
     end() {
+      watch.disconnect();
       removeEventListener('resize', resize);
       worker?.terminate();
       el.remove();

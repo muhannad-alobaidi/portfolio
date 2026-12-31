@@ -38,11 +38,12 @@ export const START = {
 };
 
 /* What the scenes tell the painter: how much of the room shows (0..1), and what
-   to do to the picture once it is drawn (the reveal's bloom). */
-export const paint = { room: 0, warm: 0, after: null };
+   to do to the picture once it is drawn (the reveal's bloom). `ear` is where
+   the camera is going to leave the room. */
+export const paint = { room: 0, warm: 0, after: null, ear: new THREE.Vector3(0.35, 4.35, 0.44) };
 
 /* renderOrder. What the room draws stays below the veil, which fades it. */
-export const LAYER = { veil: 10, sky: 11, brain: 20, trail: 30, bots: 31, robot: 32 };
+export const LAYER = { veil: 10, sky: 11, tunnel: 15, brain: 20, trail: 30, bots: 31, robot: 32 };
 
 /*
   For things made of light: they add to what is behind them. The shader has to

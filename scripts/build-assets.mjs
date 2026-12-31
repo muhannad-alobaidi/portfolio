@@ -84,18 +84,31 @@ const DESK_FLAGS = [
 
 const models = [
   // muha.glb carries the hidden PC tower + desk slab and a dead mixamo clip
-  { name: 'muha.glb', prepare: 'scripts/strip-model.mjs', flags: PACK_FLAGS },
+  {
+    name: 'muha.glb',
+    prepare: 'scripts/strip-model.mjs',
+    limits: { normal: 256 },
+    flags: PACK_FLAGS,
+  },
   // desk.glb has nothing hidden, but one transmissive material (see script)
   {
     name: 'desk.glb',
     prepare: 'scripts/strip-transmission.mjs',
+    limits: {
+      normal: 256,
+      attrib: 512,
+      color: 512,
+      // the large and the legible ones
+      keep: { Utopia_desk_mat_BaseColor: 1024, Screenshot: 1024, Top: 1024 },
+    },
     flags: DESK_FLAGS,
   },
 ];
 
-for (const { name, prepare, flags } of models) {
+for (const { name, prepare, limits, flags } of models) {
   const src = `${SRC}/${name}`;
   const staged = `${CACHE}/${name.replace('.glb', '.stripped.glb')}`;
+  const small = staged.replace('.stripped', '.small');
   const out = `${OUT}/${name}`;
 
   console.log(`\n${name}  (${mb(src)}MB)`);
@@ -104,7 +117,13 @@ for (const { name, prepare, flags } of models) {
   run('node', [prepare, src, staged]);
   console.log(`  prepared -> ${mb(staged)}MB`);
 
-  run(GLTFPACK, ['-i', staged, '-o', out, ...flags]);
+  run('node', [
+    'scripts/shrink-textures.mjs',
+    staged,
+    small,
+    JSON.stringify(limits),
+  ]);
+  run(GLTFPACK, ['-i', small, '-o', out, ...flags]);
   console.log(`  packed   -> ${mb(out)}MB`);
 }
 

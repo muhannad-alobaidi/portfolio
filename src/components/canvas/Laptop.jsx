@@ -19,11 +19,11 @@ import { paint } from '../world/page';
 
 const { damp, degToRad, smoothstep } = THREE.MathUtils;
 
-/* measured on mesh_4_25 of the desk, below its menu bar */
+/* measured on mesh_4_25 of the desk: all of it, or its own picture looks out */
 const W = 1.022;
-const H = 0.66;
+const H = 0.676;
 const OUT = new THREE.Vector3(0.679, 0, -0.734);
-const AT = new THREE.Vector3(-2.4835, 3.033, 2.1645).addScaledVector(OUT, 0.004);
+const AT = new THREE.Vector3(-2.4835, 3.041, 2.1645).addScaledVector(OUT, 0.004);
 const YAW = Math.atan2(OUT.x, OUT.z);
 
 const FLY_IN = 2.4;

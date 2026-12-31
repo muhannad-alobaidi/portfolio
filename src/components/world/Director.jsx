@@ -4,8 +4,8 @@
 
     0 -> 1  a long run-up through the dark to the workstation
     1       the visitor's own: OrbitControls has it
-    1 -> 2  round to the front of the monitor, through its glass, and on out of
-            the other side to where the brain floats
+    1 -> 2  round to his ear, in, and down a tunnel (Tunnel.jsx) to where the
+            brain floats
     2 -> 3  through the brain and on; 3 is 0 again
 
   The name hangs in front of the camera wherever that is, so 3 and 0 look the
@@ -17,16 +17,21 @@
 import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { SECTIONS, band } from '../../utils/sceneTransition';
+import { SECTIONS, TUNNEL, band } from '../../utils/sceneTransition';
 import { cameraHome, getStage } from '../../utils/stage';
 import { prefersReducedMotion } from '../../utils/device';
 import { START, paint } from './page';
 
 const RUN_UP = 24;
-const BEYOND = 6; // from the glass to where the brain is looked at
+const BEYOND = 6; // from his ear to where the brain is looked at
+const EAR = [0.092, 0.085, 0.048]; // the left one, as his head measures
+const EAR_AT = 1.52; // of scroll
+const CLOSE = 0.24; // how near you get before the tunnel has you
 const ONWARD = 18;
 const IN_ROOM = 0.03; // of scroll, either side of the stop
 
+/* sets off and arrives without a jolt */
+const gently = t => band(t, 0, 1);
 const shortest = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 const Director = ({ progress, sky }) => {
@@ -35,7 +40,7 @@ const Director = ({ progress, sky }) => {
   const calm = useMemo(prefersReducedMotion, []);
   const mine = useRef(true); // we have the camera, not the visitor
   const last = useRef(0);
-  const glass = useRef({ at: new THREE.Vector3(0, 3.9, 3), out: new THREE.Vector3(0, 0, -1) });
+  const ear = useRef({ at: new THREE.Vector3(0.35, 4.35, 0.44), out: new THREE.Vector3(1, 0, 0) });
   const v = useMemo(
     () => ({
       look: new THREE.Vector3(),
@@ -82,40 +87,38 @@ const Director = ({ progress, sky }) => {
       camera.position.copy(pos).addScaledVector(v.dir, -RUN_UP * left);
       v.look.copy(camera.position).add(v.dir);
     } else {
-      const { at, out } = glass.current;
-      const screen = scene.getObjectByName('MY_SCREEN_MY_SCREEN_0');
-      if (screen) {
-        screen.geometry.boundingBox ?? screen.geometry.computeBoundingBox();
-        screen.geometry.boundingBox.getCenter(at).applyMatrix4(screen.matrixWorld);
-        out.set(0, 1, 0).transformDirection(screen.matrixWorld);
+      const head = scene.getObjectByName('mixamorigHead_1');
+      const side = pos.x < 0 ? -1 : 1;
+      const { at, out } = ear.current;
+      if (head && paint.room > 0) {
+        head.localToWorld(at.set(EAR[0] * side, EAR[1], EAR[2]));
+        out.set(side, 0.08, 0.2).transformDirection(head.matrixWorld);
+        paint.ear.copy(at);
       }
-      const dx = pos.x - at.x;
-      const dz = pos.z - at.z;
-      const far = Math.hypot(dx, dz);
-      const along = calm ? 1 : band(p, 1 + IN_ROOM, 1.92);
-      const left = far - along * (far + BEYOND);
+      v.dir.subVectors(pos, at);
+      const far = v.dir.length();
+      const along = calm ? 1 : gently((p - 1 - IN_ROOM) / (EAR_AT - 1 - IN_ROOM));
+      // by the same share of the way left at every moment, not the same distance:
+      // that is what the eye sees as an even approach, so it can ease in and out
+      const left = far * (CLOSE / far) ** along;
 
-      if (left > 0) {
-        // polar around the screen, so a camera that is behind the monitor goes
-        // round it instead of through its back
-        const k = 1 - left / far;
-        const a0 = Math.atan2(dx, dz);
-        const a = a0 + shortest(Math.atan2(out.x, out.z) - a0) * band(k, 0, 0.75);
-        camera.position.set(
-          at.x + Math.sin(a) * left,
-          at.y + (pos.y - at.y) * (1 - k),
-          at.z + Math.cos(a) * left
-        );
-        v.look.copy(at).addScaledVector(out, -0.5);
-        v.look.lerpVectors(look, v.look, band(k, 0, 0.6));
-        // out of the way before the lens touches the glass
-        paint.room = THREE.MathUtils.smoothstep(left, 0.12, 1.5);
-      } else {
-        const on = calm ? 0 : band(p, 2.05, 3) * ONWARD;
-        camera.position.copy(at).addScaledVector(out, left - on);
-        v.look.copy(camera.position).sub(out);
-        paint.room = 0;
-      }
+      // round him, until his ear is straight ahead
+      const k = band(along, 0, 0.9);
+      const a0 = Math.atan2(v.dir.x, v.dir.z);
+      const e0 = Math.asin(v.dir.y / far);
+      const a = a0 + shortest(Math.atan2(out.x, out.z) - a0) * k;
+      const e = e0 + (Math.asin(out.y) - e0) * k;
+      v.dir.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
+
+      // on through the tunnel, and later through the brain
+      const on = calm
+        ? BEYOND
+        : band(p, EAR_AT, 2) * BEYOND + band(p, 2.05, 3) * ONWARD;
+      camera.position.copy(at).addScaledVector(v.dir, left - on);
+      v.look.copy(camera.position).sub(v.dir);
+      v.look.lerpVectors(look, v.look, band(along, 0, 0.6));
+      // behind the walls of the tunnel there is nothing to see
+      paint.room = calm ? 1 - band(p, 1.42, 1.64) : p < TUNNEL.wide ? 1 : 0;
     }
     camera.lookAt(v.look);
     camera.updateMatrixWorld();

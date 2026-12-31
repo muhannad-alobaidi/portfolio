@@ -1099,7 +1099,7 @@ export function createBrain(canvas, opts = {}) {
     } else {
       camC = [0, 0];
       const p = progress.current;
-      travel = (0.22 + 0.78 * band(p, 1.42, 2)) * (1 + 7 * band(p, 2, 2.75) ** 2);
+      travel = (0.22 + 0.78 * band(p, 1.7, 2)) * (1 + 7 * band(p, 2, 2.75) ** 2);
       camZ = travel;
     }
 
@@ -1210,7 +1210,7 @@ export function createBrain(canvas, opts = {}) {
       if (current) current.alpha = 0;
     });
     const p = progress.current;
-    const present = band(p, 1.45, 1.85) * (1 - band(p, 2.15, 2.55)); // the page may be leaving
+    const present = band(p, 1.76, 1.92) * (1 - band(p, 2.15, 2.55)); // the page may be leaving
     const subVisible = [];
     if (focusIdx >= 0) subVisible.push(focusIdx);
     if (sideFrom >= 0 && sideFrom !== focusIdx) subVisible.push(sideFrom);
@@ -1285,7 +1285,7 @@ export function createBrain(canvas, opts = {}) {
     if (mode === 'main') {
       drawPulses(n, t, fMain, 1);
       clearCore(fMain);
-      drawCaption(fMain, mainA * band(progress.current, 1.8, 2));
+      drawCaption(fMain, mainA * band(progress.current, 1.88, 2));
     } else if (mode === 'focus' && !here.stage) drawPulses(subOf(focusIdx).nodes.length, t, subFrame(focusIdx, t), 1);
 
     // ---- ripples ----

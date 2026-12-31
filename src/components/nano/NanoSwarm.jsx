@@ -20,16 +20,16 @@ import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { SECTIONS } from '../../utils/sceneTransition';
+import { SECTIONS, band, bend } from '../../utils/sceneTransition';
 import { isLowPower, prefersReducedMotion } from '../../utils/device';
 import { setSwarm, sounds } from '../../utils/sound';
 import { boot } from '../../utils/boot';
 import { CLOCK } from '../canvas/revealMaterial';
-import { HALF, LAYER, LIGHT, PLANE, everywhere, toPage } from '../world/page';
+import { HALF, LAYER, LIGHT, PLANE, everywhere, paint, toPage } from '../world/page';
 import { dock, nano, spotMatrix } from './nano';
 import { LIKE, POSES, buildMascot, strike } from './mascot';
 import { DRAWINGS } from './drawings';
-import { drawnForm, meshForm, orbitForm, projectorForm, textForm } from './forms';
+import { drawnForm, meshForm, orbitForm, projectorForm, shipForm, textForm } from './forms';
 import {
   BOT_FRAG,
   BOT_VERT,
@@ -41,7 +41,8 @@ import {
   VEL_FRAG,
 } from './swarmShaders';
 
-const { clamp, damp } = THREE.MathUtils;
+const { clamp, damp, lerp } = THREE.MathUtils;
+const AHEAD = new THREE.Vector3(0, 0, -1);
 
 /* what it does with its time on the home screen: [shape, seconds] */
 const HABITS = [
@@ -60,6 +61,8 @@ const TRIPS = {
   scroll: { pace: 1.15, spread: 1 },
   habit: { pace: 1.7, spread: 0.5 },
   seat: { pace: 1.35, spread: 0.65 }, // projectors -> robot
+  ship: { pace: 0.85, spread: 0.12 },
+  back: { pace: 0.6, spread: 0.12 }, // you are out of the brain sooner than in it
   errand: { pace: 0.8, spread: 0.12 },
   arrive: { pace: 1.3, spread: 0.42 }, // from the loading screen's mark to the name
 };
@@ -114,6 +117,7 @@ function createSwarm(gl) {
     name,
     tag: textForm(['<MA/>'], size, bots),
     orbit: orbitForm(size, bots),
+    ship: shipForm(size, bots),
     projectors: null, // once the room has been measured
   };
   for (const key in DRAWINGS) maps[key] = drawnForm(DRAWINGS[key], size, bots);
@@ -207,6 +211,12 @@ function createSwarm(gl) {
       transparent: true,
     })
   );
+  let front = false;
+  botMesh.onBeforeRender = () => {
+    if (!front) return;
+    gl.state.buffers.depth.setMask(true);
+    gl.clearDepth();
+  };
   const dustGeo = new THREE.BufferGeometry();
   dustGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
   dustGeo.setAttribute('aRef', new THREE.BufferAttribute(refs, 2));
@@ -235,6 +245,10 @@ function createSwarm(gl) {
       botGeo.instanceCount = Math.ceil(bots * crowd);
     },
     letters: name.letters,
+    /* in front of everything drawn so far, whatever its depth */
+    front(yes) {
+      front = yes;
+    },
     addProjectors(rig) {
       maps.projectors = projectorForm(rig, size, bots);
     },
@@ -317,6 +331,9 @@ const NanoSwarm = ({ progress }) => {
       scale: new THREE.Vector3(),
       at: new THREE.Vector3(),
       q: new THREE.Quaternion(),
+      spin: new THREE.Quaternion(),
+      nose: new THREE.Vector3(),
+      back: 0, // how far the ship has turned round, to follow you out again
       e: new THREE.Euler(),
     }),
     []
@@ -398,14 +415,49 @@ const NanoSwarm = ({ progress }) => {
           return { map: maps.sit.map, size: 0.044 * grain * (big / 2.5) };
         }
         case 'projectors':
-          if (maps.projectors) {
-            toPage(camera, m);
-            return { map: maps.projectors.map, size: 0.034 * grain };
-          }
-          // the room is still loading: circle until it is there
-          s.e.set(0.3, t * 0.5, 0);
-          m.compose(s.at.set(0, 0, -1), s.q.setFromEuler(s.e), s.scale.set(3.4, 1.6, 2));
-          return { map: maps.orbit.map, size: 0.03 * grain };
+          toPage(camera, m);
+          return { map: maps.projectors.map, size: 0.034 * grain };
+        case 'wait': {
+          const big = Math.min(0.5, wide * 0.9);
+          s.e.set(Math.sin(t * 0.6) * 0.07, Math.sin(t * 0.45) * 0.34, 0);
+          m.compose(s.at.set(0, 0.2, 0), s.q.setFromEuler(s.e), s.scale.setScalar(big));
+          return { map: maps.wait.map, size: maps.wait.pitch * big * 0.86 };
+        }
+        case 'ship': {
+          // it waits beside him while you come closer, is in at his ear before
+          // you are, lets you catch up in the tunnel, and is off to the light.
+          // The way back is the same way, with its nose to you
+          s.at.copy(paint.ear).applyMatrix4(toPage(camera, m));
+          const ahead = Math.max(0.1, PLANE - s.at.z);
+          const inside = band(scroll, 1.42, 1.52); // from here his ear is behind you
+          const ex = (s.at.x / ahead) * (1 - inside);
+          const ey = (s.at.y / ahead) * (1 - inside);
+          const enter = band(scroll, 1.35, 1.46);
+          const deep = band(scroll, 1.52, 1.64);
+          const off =
+            PLANE +
+            34 * (band(scroll, 1.36, 1.5) - band(scroll, 1.51, 1.65)) +
+            16 * band(scroll, 1.7, 1.84);
+          // the tunnel bends, the more the further down it
+          const [bx, by] = bend(scroll);
+          const curve = (HALF / PLANE) * off * clamp((off - PLANE) / 12, 0, 1);
+          const sway = deep * (1 - band(scroll, 1.68, 1.8));
+          const roomy = Math.min(1, aspect * 0.62);
+          s.at.set(
+            lerp(2.1 * roomy, ex * off, enter) + Math.sin(scroll * 21) * 0.7 * sway * roomy + bx * curve,
+            lerp(-1.25 + Math.sin(t * 1.3) * 0.06, ey * off, enter) - 0.55 * deep + by * curve,
+            PLANE - off
+          );
+          // nose to his ear; at first you see it from the side
+          s.nose.set(ex * 14 - s.at.x * (1 - deep), ey * 14 - s.at.y * (1 - deep), -14 + off * 0.4);
+          s.q.setFromUnitVectors(AHEAD, s.nose.normalize());
+          const side = 1 - band(scroll, 1.12, 1.36);
+          s.e.set(0.12 - 0.2 * side * (1 - s.back), 0.95 * side * (1 - 1.6 * s.back) + Math.PI * s.back, 0.3 * side + Math.cos(scroll * 21) * -0.5 * sway + Math.sin(t * 0.9) * 0.05);
+          s.q.multiply(s.spin.setFromEuler(s.e));
+          const big = 1.15 * (0.45 + 0.55 * roomy);
+          m.compose(s.at, s.q, s.scale.setScalar(big));
+          return { map: maps.ship.map, size: 0.024 * grain * big };
+        }
         case 'desk':
           toPage(camera, m).multiply(nano.body);
           return { map: maps[LIKE[pose] ?? pose].map, size: 0.025 * grain };
@@ -431,6 +483,7 @@ const NanoSwarm = ({ progress }) => {
     /* ── what they should be ── */
     const [front, middle, tail] = s.along;
     const home = s.heading === 0;
+    boot.drawn = true;
     const whole = tail > 0.98; // everyone is where they were going
     u.uRogue.value.set(9, 9, 9, 9);
     let wanted;
@@ -464,7 +517,14 @@ const NanoSwarm = ({ progress }) => {
       s.habit = s.habitT = 0;
       if (s.heading === 1) {
         wanted = nano.released || CLOCK.done ? 'desk' : 'projectors';
+        // the room is still loading (RoomWait has the words)
+        if (wanted === 'projectors' && !maps.projectors) wanted = 'wait';
         if (s.to === 'projectors') trip = TRIPS.seat;
+        // out of his head again: the ship comes after you, and lands
+        if (!calm && scroll > 1.17) {
+          wanted = 'ship';
+          trip = TRIPS.back;
+        } else if (s.to === 'ship') trip = TRIPS.ship;
       } else {
         // thinking: some go and look around in the brain
         const think = nano.mood === 'think' && !calm;
@@ -473,9 +533,17 @@ const NanoSwarm = ({ progress }) => {
         else if (s.errand === 'back' && whole) s.errand = null;
         wanted = s.errand === 'out' ? 'orbit' : 'dock';
         if (s.errand) trip = TRIPS.errand;
+        // on the way in they are the ship you follow
+        if (!calm && scroll > 1 && scroll < 1.8) {
+          wanted = 'ship';
+          trip = TRIPS.ship;
+        }
       }
     }
     if (s.heading !== 2) s.errand = null;
+
+    // it turns round on the spot when you do, or is built the right way round
+    s.back = s.to === 'ship' ? damp(s.back, s.heading === 1 ? 1 : 0, 3.5, dt) : +(s.heading === 1);
 
     /* ── a new trip, from wherever they are ── */
     if (calm) s.veil = clamp(s.veil + (wanted === s.to ? -dt : dt) / 0.25, 0, 1);
@@ -517,11 +585,11 @@ const NanoSwarm = ({ progress }) => {
     const inDock = (s.to === 'dock' && there && s.heading === 2) || !!s.errand;
     // the beams start with the first arrivals, the rest join while they run
     nano.assembled =
-      s.to === 'desk' || (s.to === 'projectors' && !!maps.projectors && middle > 0.7);
+      s.to === 'desk' || (s.to === 'projectors' && middle > 0.7);
     s.settled = onDesk || inDock ? s.settled + dt : 0;
     const arrived = s.settled > (calm ? 0 : 0.7) || !!s.errand;
-    const holds = s.to === 'projectors' || s.to === 'desk' || s.to === 'dock';
-    s.lock = holds && front > 0.98 ? Math.min(0.2, s.lock + dt / 8) : 0;
+    const holds = ['projectors', 'desk', 'dock', 'ship'].includes(s.to);
+    s.lock = holds && front > 0.98 ? Math.min(0.2, s.lock + dt / (s.to === 'ship' ? 3 : 8)) : 0;
     const was = nano.solid;
     nano.stays = onDesk || inDock;
     if (nano.stays && arrived) {
@@ -539,7 +607,7 @@ const NanoSwarm = ({ progress }) => {
     s.stir = damp(s.stir, calm || solid >= 1 ? 0 : busy, 3, dt);
     if (s.stir > 0.004 || heard > 0.004) {
       const side = { desk: 0.35, dock: -0.8 };
-      const x = THREE.MathUtils.lerp(side[s.from] || 0, side[s.to] || 0, middle);
+      const x = lerp(side[s.from] || 0, side[s.to] || 0, middle);
       setSwarm(s.stir < 0.004 ? 0 : s.stir, x);
     }
 
@@ -571,7 +639,7 @@ const NanoSwarm = ({ progress }) => {
       u.uScale.value = (size.height * gl.getPixelRatio()) / 2 / (HALF / PLANE);
       u.uSwell.value = damp(u.uSwell.value, home && !calm ? 1 : 0, 1.5, dt);
       u.uDrag.value.set(0, s.drag * 0.6, Math.abs(s.drag) * 1.3);
-      if (calm || s.errand) u.uDrag.value.setScalar(0);
+      if (calm || s.errand || s.to === 'ship') u.uDrag.value.setScalar(0);
       u.uLock.value = s.lock;
       u.uKeep.value = s.errand ? 0.09 : 1;
       // they fade as they turn back, or they would fly across the answer
@@ -581,6 +649,8 @@ const NanoSwarm = ({ progress }) => {
       u.uMouse.value.set(s.mouse.x, s.mouse.y, over && !calm ? 1 : 0);
       u.uBlast.value.set(s.mouse.x, s.mouse.y, calm ? 0 : s.blast * 0.05, 0);
       s.blast = 0;
+      // and until it has landed, or the chair would cut it in two
+      swarm.front(s.to === 'ship' || (s.from === 'ship' && middle < 0.8));
       swarm.step(calm ? 1 : s.begin, calm || s.snap);
       s.begin = null;
       s.snap = false;

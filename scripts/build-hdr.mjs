@@ -4,7 +4,7 @@
   Computers.jsx consumes it at resolution={128} with blur={0.5} — it only ever
   contributes soft ambient light — so shipping a 2K 6.5MB Radiance file meant
   decoding and PMREM-convolving ~6MB of pixels on every mount to produce a 128px
-  cubemap. A 512px source is visually identical after the blur.
+  cubemap. A 256px source is visually identical after the blur.
 
   Reads with three's RGBELoader, box-filters in linear float, and writes flat
   (uncompressed) RGBE, which is valid Radiance and trivially small at this size.
@@ -17,7 +17,7 @@ import { FloatType } from 'three';
 
 const SRC = 'assets-src/blue_photo_studio_2k.hdr';
 const OUT = 'public/images/blue_photo_studio_2k.hdr';
-const TARGET_WIDTH = 512;
+const TARGET_WIDTH = 256;
 
 const loader = new RGBELoader();
 loader.type = FloatType;

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Callouts } from './canvas/Callouts';
 import PhoneBar from './PhoneBar';
 import RobotTalk from './RobotTalk';
+import RoomWait from './RoomWait';
 import { useBaghdad } from '../utils/baghdad';
 import { closeLaptop, closePhone, openPhone, setStage, useStage } from '../utils/stage';
 import { Suspense, lazy, useEffect, useCallback } from 'react';
@@ -93,6 +94,7 @@ const PCSection = ({ showUi, setShowUi, screenRect }) => {
           )}
         </>
       )}
+      <RoomWait />
       <Callouts />
       <RobotTalk />
       <AnimatePresence>{phone && <PhoneBar />}</AnimatePresence>

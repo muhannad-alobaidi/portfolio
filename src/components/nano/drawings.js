@@ -1,5 +1,6 @@
 /*
-  What the bots draw on the home screen: the work itself. Each drawing is a pile
+  What the bots draw on the home screen, the work itself, and while the
+  workstation is loading. Each drawing is a pile
   of flat parts, [distance to the viewer, colour, how to paint it], on a sheet of
   1230 x 615 (SHEET in forms.js). It sways once it stands, and the distances
   between the parts give it depth.
@@ -165,4 +166,38 @@ const stack = [
   }],
 ];
 
-export const DRAWINGS = { web, app, stack };
+/* his desk, for as long as the real one is on its way */
+const wait = [
+  [0, CYAN, g => {
+    frame(g, 385, 70, 460, 290, 26, 15);
+    g.lineCap = 'round';
+    path(g, 16, [250, 500], [980, 500]);
+    path(g, 13, [310, 508], [310, 590]);
+    path(g, 13, [920, 508], [920, 590]);
+  }],
+  [-0.1, GREY, g => {
+    pill(g, 594, 366, 42, 88, 4);
+    pill(g, 530, 448, 170, 18);
+  }],
+  [0.1, WHITE, g => {
+    pill(g, 430, 122, 150, 20);
+    pill(g, 470, 168, 210, 20);
+    pill(g, 470, 260, 120, 20);
+  }],
+  [0.1, GLOW, g => {
+    pill(g, 600, 122, 90, 20);
+    pill(g, 470, 214, 90, 20);
+    pill(g, 430, 306, 60, 20);
+  }],
+  [0.1, AMBER, g => pill(g, 580, 214, 150, 20)],
+  // a mug
+  [0.35, AMBER, g => {
+    pill(g, 800, 418, 66, 70, 12);
+    g.lineWidth = 11;
+    g.beginPath();
+    g.arc(868, 450, 20, -Math.PI / 2, Math.PI / 2);
+    g.stroke();
+  }],
+];
+
+export const DRAWINGS = { web, app, stack, wait };

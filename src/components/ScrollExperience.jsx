@@ -1,6 +1,8 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import World from './world/World';
 import { sceneReady } from '../utils/preloadScenes';
+import { spelled } from '../utils/boot';
+import { prefersReducedMotion } from '../utils/device';
 import { setWind } from '../utils/sound';
 import { onStep } from '../utils/steps';
 import ErrorBoundary from './ErrorBoundary';
@@ -8,6 +10,8 @@ import HeroRole from './HeroRole';
 import {
   opacities,
   visibility,
+  band,
+  inTunnel,
   activeSection,
   SECTIONS,
 } from '../utils/sceneTransition';
@@ -43,6 +47,22 @@ const BrainSection = lazy(() => import('./brain/BrainSection'));
 // a critically damped spring, so it eases out of rest as well as into it: the
 // camera has weight, and a flick of the wheel becomes one long glide.
 const GLIDE = 0.85;
+// from the desk into his head is a journey, not a cut: no faster than this many
+// scenes a second, however hard the wheel was turned: at leisure up to his ear,
+// quicker down the tunnel, and a little quicker on the way out
+const INTO = 0.11;
+const DOWN = 0.25;
+const OUT_OF = 0.24;
+const calm = prefersReducedMotion();
+
+/* the most the camera may do at `p`, on its way to something `gap` further */
+const limit = (p, gap) => {
+  if (calm) return Infinity;
+  if (gap < 0) return p > 1 && p <= 2 ? OUT_OF : Infinity;
+  if (p >= 1) return p < 2 ? INTO + (DOWN - INTO) * band(p, 1.46, 1.62) : Infinity;
+  // straight through the room: slow down in time
+  return gap > 1.01 - p ? INTO + 2.5 * (1 - band(p, 0.55, 1)) : Infinity;
+};
 // below this the follower has effectively arrived; park the loop so the page
 // can go fully idle instead of burning a rAF forever
 const SETTLED = 5e-4;
@@ -59,7 +79,8 @@ const wrap = p => ((p % SECTIONS) + SECTIONS) % SECTIONS;
 
 const ScrollExperience = () => {
   const progress = useRef(0); // damped, continuous — read by the scenes
-  // the brain waits until the workstation is up; from then on it stays
+  // the brain waits until the workstation is up, or, if that takes long, until
+  // the name has been spelled; from then on it stays
   const [brain, setBrain] = useState(false);
   // the monitor: open or not, and where its panel is in the window
   const [showUI, setShowUI] = useState(false);
@@ -77,7 +98,7 @@ const ScrollExperience = () => {
   useEffect(() => {
     let then = 0;
     const id = setInterval(() => {
-      if (!sceneReady.current && progress.current < 1) return;
+      if (!sceneReady.current && !spelled() && progress.current < 1) return;
       clearInterval(id);
       then = setTimeout(() => setBrain(true), 900); // not into the first scroll
     }, 200);
@@ -133,7 +154,8 @@ const ScrollExperience = () => {
     };
 
     const tick = now => {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      // a frame can carry a time from just before start() was called
+      const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
       last = now;
 
       // critically damped spring, solved exactly so it can't blow up on a
@@ -142,8 +164,13 @@ const ScrollExperience = () => {
       const gap = shown - target;
       const pull = (speed + w * gap) * dt;
       const decay = Math.exp(-w * dt);
-      shown = target + (gap + pull) * decay;
+      const next = target + (gap + pull) * decay;
       speed = (speed - w * pull) * decay;
+      const most = limit(wrap(shown), target - shown);
+      if (Math.abs(next - shown) > most * dt) {
+        speed = Math.sign(next - shown) * most;
+        shown += speed * dt;
+      } else shown = next;
 
       const arrived =
         Math.abs(target - shown) < SETTLED && Math.abs(speed) < 0.01;
@@ -151,9 +178,8 @@ const ScrollExperience = () => {
         shown = target;
         speed = 0;
       }
-      setWind(speed);
-
       const p = wrap(shown);
+      setWind(speed * (1 + 3 * inTunnel(p)));
       progress.current = p;
       paint(p);
 
