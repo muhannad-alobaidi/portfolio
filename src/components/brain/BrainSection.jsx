@@ -11,6 +11,7 @@ import NodeDetail from './NodeDetail';
 import StudyWords from './StudyWords';
 import { nano } from '../nano/nano';
 import { sounds } from '../../utils/sound';
+import { setStage } from '../../utils/stage';
 import { onStep } from '../../utils/steps';
 import AboutWords from './AboutWords';
 import MoreWords from './MoreWords';
@@ -82,6 +83,7 @@ const BrainSection = ({ progress }) => {
       // snap-scroll can't yank the viewer off the brain
       onEngagedChange: engaged => {
         document.body.classList.toggle('no-scroll', engaged);
+        setStage({ inside: engaged });
       },
       onPass: stage => stage === 'path' && sounds.tap(),
       onPart: name => setPart({ name }),

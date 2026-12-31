@@ -17,6 +17,7 @@ let state = {
   globe: 'up', // on his cabinet: up | down (on the floor) | fetch (the robot is on it)
   letter: false, // the CV is in front of your eyes
   command: null, // what the visitor told the robot to do, until it is done
+  inside: false, // one of the brain's nodes is open, or on its way
   screenHover: false, // the cursor is on the monitor
 };
 const listeners = new Set();

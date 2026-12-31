@@ -515,6 +515,23 @@ export function createBrain(canvas, opts = {}) {
     onHover(null, 0, 0);
   }
 
+  /* The page has gone on to another scene while a node was open: nothing of it
+     may stay behind there, nor the lock on the scrolling. */
+  function goHome() {
+    leave();
+    mode = 'main';
+    focusIdx = sideFrom = -1;
+    pulses.length = 0;
+    [near, offX, offY, shiftX, shiftY].forEach(o => (o.v = o.s = 0));
+    Object.values(stageTrackers).forEach(({ current }) => {
+      if (current) current.alpha = 0;
+    });
+    lastEngaged = false;
+    onEngagedChange(false);
+    onFocusChange(null);
+    onHover(null, 0, 0);
+  }
+
   // ---------- input ----------
   function activeNodes() {
     if (mode === 'main') return { nodes: mainNodes, frame: mainFrame(), sub: null };
@@ -1005,6 +1022,7 @@ export function createBrain(canvas, opts = {}) {
     if (progress.current < 1.4 || progress.current > 2.7) {
       lastT = 0;
       if (coreTracker) coreTracker.current.alpha = 0;
+      if (mode !== 'main') goHome();
       return;
     }
 
@@ -1169,6 +1187,8 @@ export function createBrain(canvas, opts = {}) {
     Object.values(stageTrackers).forEach(({ current }) => {
       if (current) current.alpha = 0;
     });
+    const p = progress.current;
+    const present = band(p, 1.45, 1.85) * (1 - band(p, 2.15, 2.55)); // the page may be leaving
     const subVisible = [];
     if (focusIdx >= 0) subVisible.push(focusIdx);
     if (sideFrom >= 0 && sideFrom !== focusIdx) subVisible.push(sideFrom);
@@ -1181,6 +1201,7 @@ export function createBrain(canvas, opts = {}) {
         // crossfade between departure and arrival sub-brains
         a *= idx === focusIdx ? easeInOutCubic(anim) : 1 - easeInOutCubic(anim);
       }
+      a *= present;
       if (s.stage) {
         s.stage.update({
           dt: sec, t, w: W / DPR, h: H / DPR, x0: f.x / DPR, y0: f.y / DPR - shiftY.v * (H / DPR),
