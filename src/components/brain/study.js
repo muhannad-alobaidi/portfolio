@@ -113,6 +113,17 @@ export function createStudy(leaves, calm) {
             }),
           ],
     show() {},
+    order,
+    /* the robot stands on the step itself, or beside what was picked */
+    guide(leaf, { h, open }) {
+      const p = panels[leaf];
+      const [l, t, r, b] = p.box;
+      const look = [(l + r) / 2, (t + b) / 2];
+      if (open >= 0) return { x: Math.max(small ? 34 : 60, l - (small ? 4 : 20)), y: small ? b : Math.min(h - 60, b + 20), unit: small ? 44 : 78, dir: 1, look };
+      const [x, y, z] = p.at;
+      const [px, py] = see(x - plan.size[0] * (small ? 0.42 : 0.4), y, z + plan.size[1] * 0.3);
+      return { x: Math.max(30, px), y: py, unit: small ? 46 : 62, dir: 1, look, pose: 'stand', tilt: 0.12 };
+    },
     // scrolling down goes up the stairs
     start: way => order[way > 0 ? 0 : N - 1],
     next: (i, way) => order[Math.max(0, Math.min(N - 1, panels[i].rank + way))],

@@ -77,6 +77,12 @@ export function createSelf(leaves, calm) {
     },
 
     show() {},
+    /* the robot stands back from what is drawn, low beside it */
+    guide(leaf, { h }) {
+      if (small) return { x: 40, y: h - 72, unit: 50, dir: 1, look: middle };
+      const x = middle[0] - 2.75 * k;
+      return { x: Math.max(70, x), y: middle[1] + 1.75 * k, unit: 84, dir: 1, look: middle };
+    },
     next: (i, way) => (i + way + panels.length) % panels.length,
     drag(px) {
       pull = Math.max(-0.9, Math.min(0.9, pull + px * 0.004));

@@ -74,16 +74,21 @@ export function say(what, seconds) {
   const fresh = lines.filter(l => l !== last[what]);
   const text = fresh[(Math.random() * fresh.length) | 0] ?? lines[0];
   last[what] = text;
+  speak(voice, text, seconds ?? 1.5 + text.length * 0.05);
+}
+/* a line of someone else's. `who`: robot | host (him, on the road); `to`: whom it is for */
+export function speak(voice, text, seconds = 2 + text.length * 0.055, { who = 'robot', to } = {}) {
   sounds.speak(voice);
   clearTimeout(timer);
-  timer = setTimeout(hush, (seconds ?? 1.5 + text.length * 0.05) * 1000);
-  tell({ id: ++id, text });
+  timer = setTimeout(hush, seconds * 1000);
+  tell({ id: ++id, text, who, to });
 }
 export function hush() {
   clearTimeout(timer);
   if (now) tell(null);
 }
 export const talking = () => !!now;
+export const speaking = () => now;
 export const useSpeech = () =>
   useSyncExternalStore(
     l => {
@@ -93,5 +98,6 @@ export const useSpeech = () =>
     () => now
   );
 
-/* the elements Robot.jsx moves: the bubble, and the button by the globe */
-export const talk = { bubble: null, order: null };
+/* the elements Robot.jsx moves: the bubble in the room and the one in the brain,
+   and the button by the globe */
+export const talk = { bubble: null, guide: null, order: null };

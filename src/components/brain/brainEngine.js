@@ -6,6 +6,7 @@ import { createRing } from './ring';
 import { createContact } from './contact';
 import { createStudy } from './study';
 import { createSelf } from './self';
+import { createGuide } from './guide';
 import { createStars } from './stars';
 import { rest, spring } from './spring';
 
@@ -342,6 +343,11 @@ export function createBrain(canvas, opts = {}) {
     return subs[i];
   };
 
+  const cut = rest(); // how much of the line to the brain is left out
+
+  // the robot, which shows you round in there
+  const guide = createGuide(calm, i => open(i));
+
   // ---------- navigation ----------
   function activeFrame() {
     return mode === 'focus' && focusIdx >= 0
@@ -449,6 +455,7 @@ export function createBrain(canvas, opts = {}) {
     const { nodes, stage } = subOf(focusIdx);
     if (!nodes.length) return;
     steppedAt = now;
+    guide.touched();
     if (openIdx >= 0) {
       const next = stage ? stage.next(openIdx, way) : openIdx + way;
       open((next + nodes.length) % nodes.length);
@@ -472,6 +479,7 @@ export function createBrain(canvas, opts = {}) {
     const first = lit.leaf.get(focusIdx)?.values().next().value;
     if (stage && first !== undefined) stage.show(first);
     emitFocus();
+    guide.enter(mainNodes[focusIdx], stage, wanted >= 0 || first !== undefined);
     if (wanted >= 0) open(wanted);
   }
 
@@ -492,6 +500,7 @@ export function createBrain(canvas, opts = {}) {
   function flyOut() {
     if (mode !== 'focus') return;
     leave();
+    guide.leave(true);
     mode = 'flyOut';
     anim = 0;
     animDur = 1100;
@@ -503,6 +512,7 @@ export function createBrain(canvas, opts = {}) {
   function flySide(j) {
     if (mode !== 'focus' || j === focusIdx || !mainNodes[j]) return;
     leave();
+    guide.leave(false);
     subOf(j);
     sideFrom = focusIdx;
     focusIdx = j;
@@ -519,6 +529,7 @@ export function createBrain(canvas, opts = {}) {
      may stay behind there, nor the lock on the scrolling. */
   function goHome() {
     leave();
+    guide.leave(true);
     mode = 'main';
     focusIdx = sideFrom = -1;
     pulses.length = 0;
@@ -606,7 +617,10 @@ export function createBrain(canvas, opts = {}) {
     // a finger that has left points at nothing any more
     if (e.pointerType === 'touch') mouseX = mouseY = -1e4;
     if (dragMoved >= 6) {
-      if (mode === 'focus') subOf(focusIdx).stage?.drop();
+      if (mode === 'focus') {
+        guide.touched();
+        subOf(focusIdx).stage?.drop();
+      }
       return;
     }
     const part = partAt(px, py);
@@ -625,11 +639,14 @@ export function createBrain(canvas, opts = {}) {
         const [x, y] = ringPos(hit, nodes.length, performance.now(), frame);
         ripples.push({ x, y, r: 10 * DPR, max: 70 * DPR, a: 0.9 });
       }
+      guide.touched();
       open(hit);
     } else if (mode === 'focus') {
       // beside everything: one level up, but only the core leads all the way out
-      if (openIdx >= 0) open(-1);
-      else if (core) flyOut();
+      if (openIdx >= 0) {
+        guide.touched();
+        open(-1);
+      } else if (core) flyOut();
     } else if (core && mode === 'main') {
       mainNodes.forEach((_, n) =>
         pulses.push({ n, t: 0, out: true, speed: 0.01 + Math.random() * 0.006 })
@@ -790,8 +807,8 @@ export function createBrain(canvas, opts = {}) {
     cx.letterSpacing = '0px';
   }
 
-  // edges from a graph's core to its nodes
-  function drawEdges(count, t, f, alpha, only = null) {
+  // edges from a graph's core to its nodes; `from`: how far along they begin
+  function drawEdges(count, t, f, alpha, only = null, from = 0) {
     cx.lineWidth = 1 * DPR;
     for (let i = 0; i < count; i++) {
       if (only && !only.includes(i)) continue;
@@ -801,8 +818,11 @@ export function createBrain(canvas, opts = {}) {
       g.addColorStop(1, `rgba(${CYAN},${0.06 * alpha})`);
       cx.strokeStyle = g;
       cx.beginPath();
-      cx.moveTo(x, y);
-      cx.quadraticCurveTo((x + f.x) / 2, (y + f.y) / 2 + 30 * DPR * f.s, f.x, f.y);
+      const [mx, my] = [(x + f.x) / 2, (y + f.y) / 2 + 30 * DPR * f.s];
+      const [ax, ay] = [x + (mx - x) * from, y + (my - y) * from];
+      const [bx, by] = [mx + (f.x - mx) * from, my + (f.y - my) * from];
+      cx.moveTo(ax + (bx - ax) * from, ay + (by - ay) * from);
+      cx.quadraticCurveTo(bx, by, f.x, f.y);
       cx.stroke();
     }
   }
@@ -1124,10 +1144,12 @@ export function createBrain(canvas, opts = {}) {
     if (focusIdx >= 0) persistent.push(focusIdx);
     if (sideFrom >= 0) persistent.push(sideFrom);
     if (mainA > 0.02) drawEdges(n, t, fMain, mainA);
+    // in a scene without a root the way back begins at its button
+    spring(cut, mode === 'focus' && here?.stage ? backAt : 0, sec, 0.5);
     persistent.forEach(i => {
       const { stage } = subOf(i);
       const own = stage?.root ? Math.min(1, stage.alpha * 2) : 0;
-      if (own < 0.98) drawEdges(n, t, fMain, 0.5 * (1 - own), [i]);
+      if (own < 0.98) drawEdges(n, t, fMain, 0.5 * (1 - own), [i], i === focusIdx ? cut.v : 0);
     });
     clearCore(fMain);
     // and pass behind the pictures
@@ -1203,12 +1225,14 @@ export function createBrain(canvas, opts = {}) {
       }
       a *= present;
       if (s.stage) {
+        const known = lit.leaf.get(idx);
+        const shown = idx === focusIdx ? guide.points : -1;
         s.stage.update({
           dt: sec, t, w: W / DPR, h: H / DPR, x0: f.x / DPR, y0: f.y / DPR - shiftY.v * (H / DPR),
           scale: Math.min(1.2, f.s), alpha: a,
           open: idx === focusIdx ? openIdx : -1,
           hot: mode === 'focus' && hoverN !== null ? hoverN : -1,
-          lit: lit.leaf.get(idx),
+          lit: shown >= 0 ? new Set(known).add(shown) : known,
           mx: mouseX / DPR, my: mouseY / DPR,
           home: [fMain.x / DPR, fMain.y / DPR],
         });
@@ -1217,6 +1241,7 @@ export function createBrain(canvas, opts = {}) {
           if (s.passed !== undefined && a > 0.9) onPass(s.stage.tracker);
           s.passed = s.stage.front;
         }
+        if (mode === 'focus') guide.update({ dt, w: W / DPR, h: H / DPR, open: openIdx });
         if (idx === focusIdx) {
           s.stage.draw(cx, DPR, a);
           drawOpened(s, t, f, a);
@@ -1311,10 +1336,9 @@ export function createBrain(canvas, opts = {}) {
       wakeSurge();
     },
     /* Lights up the nodes an answer came from. `paths` are [category, leaf?]
-       label pairs. With `fly`, goes to the first category that has leaves. */
-    light(paths, { fly = false } = {}) {
+       label pairs. */
+    light(paths) {
       lit = { main: new Set(), leaf: new Map() };
-      let goal = -1;
       for (const [category, leaf] of paths) {
         const i = mainNodes.findIndex(n => n.label === category);
         if (i < 0) continue;
@@ -1323,7 +1347,6 @@ export function createBrain(canvas, opts = {}) {
         if (j < 0) continue;
         if (!lit.leaf.has(i)) lit.leaf.set(i, new Set());
         lit.leaf.get(i).add(j);
-        if (goal < 0) goal = i;
       }
       if (!paths.length) return;
       excite(0.4);
@@ -1331,18 +1354,20 @@ export function createBrain(canvas, opts = {}) {
         for (const n of lit.main)
           for (let k = 0; k < 5; k++)
             pulses.push({ n, t: -k * 0.12, out: false, speed: 0.012 });
-      if (!fly || goal < 0) return;
-      if (mode === 'main') flyIn(goal);
-      else if (goal !== focusIdx) flySide(goal);
-      else if (openIdx < 0) subOf(goal).stage?.show([...lit.leaf.get(goal)][0]);
     },
     back: flyOut,
     focusNode: flySide,
-    open,
+    open(i) {
+      guide.touched();
+      open(i);
+    },
+    /* a tap on the robot: it leads on, or waits */
+    poke: guide.poke,
     step: stepOn,
     /* to a leaf, wherever it is */
     go([i, leaf]) {
       if (i === focusIdx) {
+        guide.touched();
         open(leaf);
         return;
       }
@@ -1358,6 +1383,7 @@ export function createBrain(canvas, opts = {}) {
     },
     dispose() {
       disposed = true;
+      guide.leave(true);
       Object.values(stageTrackers).forEach(o => (o.current = null));
       if (lastEngaged) onEngagedChange(false); // never leave the page locked
       cancelAnimationFrame(rafId);

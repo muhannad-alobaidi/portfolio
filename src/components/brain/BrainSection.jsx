@@ -5,13 +5,15 @@ import { createBrain } from './brainEngine';
 import { BRAIN_GRAPH } from './brainData';
 import { contactTracker, coreTracker, pathTracker, ringTracker, selfTracker, starsTracker, studyTracker } from './trackers';
 import AskBrain from './AskBrain';
+import GuideButton from './GuideButton';
 import BrainMark from './BrainMark';
 import ContactWords from './ContactWords';
 import NodeDetail from './NodeDetail';
 import StudyWords from './StudyWords';
+import SpeechBubble from '../SpeechBubble';
 import { nano } from '../nano/nano';
 import { sounds } from '../../utils/sound';
-import { setStage } from '../../utils/stage';
+import { setStage, useStage } from '../../utils/stage';
 import { onStep } from '../../utils/steps';
 import AboutWords from './AboutWords';
 import MoreWords from './MoreWords';
@@ -29,6 +31,7 @@ const BrainSection = ({ progress }) => {
   const brainRef = useRef(null);
   const backRef = useRef(null);
   const openRef = useRef(-1);
+  const engaged = useStage('inside');
   const [hovered, setHovered] = useState(null);
   // null in the main view / mid-flight; { index, label, back } when focused
   const [focus, setFocus] = useState(null);
@@ -156,8 +159,10 @@ const BrainSection = ({ progress }) => {
         {drawn && !told && <MoreWords key={`more ${open}`} leaf={leaf} onTell={() => tell(true)} />}
       </AnimatePresence>
 
-      {/* its bubble would lie on the drawing, and on the words on a phone */}
-      <AskBrain brain={brainRef} quiet={drawn || !!leaf} />
+      {/* the robot: to be asked at the brain, and your guide in there */}
+      <AskBrain brain={brainRef} away={engaged} />
+      <SpeechBubble name="guide" />
+      {focus && <GuideButton onPoke={() => brainRef.current?.poke()} />}
 
       {/* the way back, on the line toward the brain */}
       {focus && (asked ? !told : !leaf || category.contact) && (

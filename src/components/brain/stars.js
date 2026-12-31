@@ -308,6 +308,27 @@ export function createStars(leaves, calm) {
       ];
     },
     show() {},
+    /* the robot hovers under the crown, below the group it looks up at, where only
+       branches are; or below the open one */
+    guide(leaf, { w, h, open }) {
+      const p = panels[leaf];
+      const [l, t, r, b] = p.box;
+      const look = [(l + r) / 2, (t + b) / 2];
+      if (open >= 0)
+        return small ? { x: 34, y: h * 0.44, unit: 40, dir: 1, look } : { x: Math.max(60, l), y: h - 44, unit: 78, dir: 1, look };
+      const { limb } = plan.groups[p.label];
+      const low = Math.max(...panels.filter(o => plan.groups[o.label].limb === limb).map(o => o.box[3]));
+      const unit = small ? 42 : 60;
+      return {
+        // a phone has one free place, at the foot of the tree
+        x: small ? w * 0.47 : Math.max(34, Math.min(w - 120, look[0])),
+        y: Math.min(h - 80, low + unit * 1.45),
+        unit,
+        dir: look[0] < w / 2 ? 1 : -1,
+        look,
+        under: true,
+      };
+    },
     step: null, // everything is in view: a step opens the next one
     next: (i, way) => i + way,
     drag() {},

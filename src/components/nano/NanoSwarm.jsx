@@ -26,7 +26,7 @@ import { setSwarm, sounds } from '../../utils/sound';
 import { boot } from '../../utils/boot';
 import { CLOCK } from '../canvas/revealMaterial';
 import { HALF, LAYER, LIGHT, PLANE, everywhere, toPage } from '../world/page';
-import { dockMatrix, nano } from './nano';
+import { dock, nano, spotMatrix } from './nano';
 import { LIKE, POSES, buildMascot, strike } from './mascot';
 import { DRAWINGS } from './drawings';
 import { drawnForm, meshForm, orbitForm, projectorForm, textForm } from './forms';
@@ -373,7 +373,7 @@ const NanoSwarm = ({ progress }) => {
     /* ── the shapes, each with the matrix that puts it on the page ── */
     // letters fill the same share of a phone as of a desktop
     const wide = Math.min(1, (2 * HALF * aspect * 0.94) / 8.2);
-    const shape = (key, m, pose = nano.form) => {
+    const shape = (key, m, pose = nano.form, leaving = false) => {
       switch (key) {
         case 'here':
           m.identity();
@@ -410,7 +410,8 @@ const NanoSwarm = ({ progress }) => {
           toPage(camera, m).multiply(nano.body);
           return { map: maps[LIKE[pose] ?? pose].map, size: 0.025 * grain };
         case 'dock':
-          dockMatrix(size, m);
+          // it leaves from wherever it was showing you something
+          spotMatrix((leaving && nano.where) || dock(size.width, size.height), size, m);
           return { map: maps.float.map, size: 0.026 * grain * m.elements[0] };
         default: {
           // round the brain
@@ -545,7 +546,7 @@ const NanoSwarm = ({ progress }) => {
     /* ── the swarm ── */
     const awake = solid < 1 || !!s.errand;
     if (awake) {
-      const A = shape(s.from, s.m[0], s.left);
+      const A = shape(s.from, s.m[0], s.left, true);
       const B = shape(s.to, s.m[1]);
       if (Math.abs(nano.crowd - u.uCrowd.value) > 0.002)
         swarm.thin(damp(u.uCrowd.value, nano.crowd, 1.2, dt));

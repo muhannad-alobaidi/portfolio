@@ -33,6 +33,10 @@ export const nano = {
   core: null, // { x, y } of the brain in CSS px
   mood: 'idle', // of the ask bot: idle | listen | think | talk
   onDock: null, // told when it is ready to be asked, and when it no longer is
+  guide: null, // inside a node: where it should be, and looking at what (brain/guide.js)
+  near: false, // it is there
+  act: null, // what it should do there once: point, wave
+  where: null, // on the page: where it really is, { x, y, unit, z }
 };
 
 /* the ask bot's spot in the brain section, CSS px: centre and size of one unit */
@@ -43,20 +47,20 @@ export function dock(width, height) {
 }
 
 /*
-  That spot on the page (see world/page.js), `lift` px higher. The matrix leans
+  A spot on the page (see world/page.js), `lift` px higher. The matrix leans
   along the line of sight: this far off the middle a wide lens would stretch the
   robot, and this way it looks as it would straight ahead.
 */
-export function dockMatrix({ width, height }, out, lift = 0) {
-  const d = dock(width, height);
-  const px = (2 * HALF) / height;
+export function spotMatrix(d, { width, height }, out, lift = 0) {
+  const { z = 0 } = d; // closer, but no larger
+  const px = ((2 * HALF) / height) * (1 - z / PLANE);
   const x = (d.x - width / 2) * px;
   const y = (height / 2 - d.y + lift) * px;
   const unit = d.unit * px;
   return out.set(
-    unit, 0, (-x / PLANE) * unit, x,
-    0, unit, (-y / PLANE) * unit, y,
-    0, 0, unit, 0,
+    unit, 0, (-x / (PLANE - z)) * unit, x,
+    0, unit, (-y / (PLANE - z)) * unit, y,
+    0, 0, unit, z,
     0, 0, 0, 1
   );
 }

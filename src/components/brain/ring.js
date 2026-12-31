@@ -17,7 +17,6 @@ const WIDE = 1.6;
 const TALL = 540 / 1171;
 const HUB = 7; // height over the ring's middle
 const CYAN = '110,226,255';
-const PAUSE = 4200; // ms at each stop, while nobody has touched it
 
 /* the parts of a product, relative to the first one: x, z, turn */
 const SPREAD = {
@@ -51,8 +50,6 @@ export function createRing(leaves, calm) {
   const turn = rest();
   const aside = rest(); // 1: something is open, the ring steps back
   let goal = 0; // in places; keeps counting round and round
-  let auto = !calm;
-  let since = 0;
   let unit = 100; // css px in a page unit
   let fit = 1;
   let small = false;
@@ -81,16 +78,38 @@ export function createRing(leaves, calm) {
     get front() {
       return ((Math.round(turn.v) % N) + N) % N;
     },
+    get goal() {
+      return ((Math.round(goal) % N) + N) % N;
+    },
+    /* where the robot stands: at the edge of the picture, below where it is narrow */
+    guide(leaf, { w, h, open }) {
+      const items = open >= 0 ? [leaf] : slots[panels[leaf].slot].items;
+      const boxes = items.map(i => panels[i].box);
+      const l = Math.min(...boxes.map(b => b[0]));
+      const r = Math.max(...boxes.map(b => b[2]));
+      const b = Math.max(...boxes.map(b => b[3]));
+      const look = [(l + r) / 2, (boxes[0][1] + b) / 2];
+      if (small)
+        return open >= 0
+          ? { x: 34, y: b + 6, unit: 40, dir: 1, look }
+          : { x: Math.max(40, Math.min(w - 40, (l + r) / 2)), y: Math.min(h - 72, b + 200), unit: 46, dir: 1, look };
+      const under = open >= 0 && h - b > 170;
+      return {
+        x: Math.max(60, under ? l + 70 : l - 34),
+        y: under ? h - 44 : b - (open >= 0 ? 10 : 24),
+        unit: 78,
+        dir: 1,
+        look,
+        there: Math.abs(turn.v - goal) < 0.12,
+      };
+    },
     show(leaf) {
-      auto = false;
       goal = Math.round(near(panels[leaf].slot));
     },
     step(way) {
-      auto = false;
       goal = Math.round(goal) + way;
     },
     drag(px) {
-      auto = false;
       goal -= px / (unit * 5 * fit);
     },
     drop() {
@@ -106,11 +125,6 @@ export function createRing(leaves, calm) {
       const narrow = (small = w < 900);
       fit = Math.min(1, half / 2.7);
 
-      since = open >= 0 || hot >= 0 ? 0 : since + dt * 1000;
-      if (auto && alpha > 0.9 && since > PAUSE) {
-        since = 0;
-        goal += 1;
-      }
       if (open >= 0) goal = Math.round(near(panels[open].slot));
       const now = calm ? 0.01 : 1;
       spring(turn, goal, dt, 0.95 * now);

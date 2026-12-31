@@ -54,6 +54,17 @@ export function createContact(leaves, calm) {
     },
     taken: (w, h) => (w < 900 ? [[w / 2 - 95, w / 2 + 95, 0, h]] : [[w * 0.15, w * 0.85, h * 0.1, row + 26]]),
     show() {},
+    /* the robot stands on the floor beside it */
+    guide(leaf, { h, open }) {
+      const [l, t, r, b] = panels[leaf].box;
+      return {
+        x: Math.max(36, l - (small ? 16 : 26)),
+        y: small ? Math.min(h - 80, b) : open >= 0 ? row - 10 : row - 26,
+        unit: small ? 48 : 78,
+        dir: 1,
+        look: [(l + r) / 2, (t + b) / 2],
+      };
+    },
     next: (i, way) => (i + way + N) % N,
     drag(px) {
       pull = Math.max(-1.2, Math.min(1.2, pull + px * 0.006));

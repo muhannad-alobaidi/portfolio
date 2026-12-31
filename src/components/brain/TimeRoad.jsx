@@ -2,11 +2,12 @@
 /*
   The road of the jobs (road.js) and what stands beside it: a ground of dots, two
   cities made of lines, snow that turns to dust on the way south, and a small
-  plane that takes you across. path.js says where it is all seen from.
+  airliner that takes you across. path.js says where it is all seen from.
 */
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { airliner } from './airliner';
 import { LAYER, LIGHT, LIT, everywhere, fromPage } from '../world/page';
 import { prefersReducedMotion } from '../../utils/device';
 import { pathTracker } from './trackers';
@@ -176,11 +177,6 @@ function dots(lines) {
   return geometry({ position, aDot });
 }
 
-const PLANE_LINES = [
-  [0, 0, -0.5, -0.34, 0.03, 0.3], [0, 0, -0.5, 0.34, 0.03, 0.3], [0, 0, -0.5, 0, -0.1, 0.26],
-  [-0.34, 0.03, 0.3, 0, 0, 0.2], [0.34, 0.03, 0.3, 0, 0, 0.2], [0, -0.1, 0.26, 0, 0, 0.2], [0, 0, -0.5, 0, 0, 0.2],
-].flat();
-
 const glow = (color, strong) =>
   new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -222,7 +218,7 @@ const make = () => {
   add(new THREE.Mesh(strand(FORK[0], 40, 1, s => back(s) * change(s) * ends(s)), road), 3);
   const plane = add(
     new THREE.LineSegments(
-      geometry({ position: PLANE_LINES }),
+      geometry({ position: airliner() }),
       new THREE.LineBasicMaterial({ ...LIGHT, depthTest: false, color: '#ffffff' })
     ),
     4
@@ -265,7 +261,7 @@ const TimeRoad = () => {
     if (plane.visible) {
       const a = Math.sin(Math.PI * u);
       plane.position.set(x + 0.8, y + 0.9 + 1.9 * a, z);
-      plane.rotation.set((0.5 - u) * 0.7, Math.cos(u * 3) * 0.2, 0.25 * Math.sin(u * 6), 'YXZ');
+      plane.rotation.set((0.5 - u) * 0.7, Math.atan2(x - spot(13.5 + u * 10)[0], 1) * 0.7, 0.25 * Math.sin(u * 6), 'YXZ');
       plane.scale.setScalar(1.3);
       plane.material.opacity = 1;
       plane.material.color.setScalar(path.alpha * Math.min(1, a * 2.5));

@@ -182,6 +182,22 @@ nav,
   border-radius: 0 0 3px 0;
   background: rgb(5 18 28);
 }
+/* his, on the road */
+.robot-bubble[data-who='host'],
+.robot-bubble[data-who='host']::after {
+  border-color: rgb(255 255 255 / 0.32);
+}
+/* on the road it hangs below the robot, whose head is among the signs */
+[data-under='true'] > .robot-bubble {
+  top: 9px;
+  bottom: auto;
+  transform-origin: calc(50% + var(--tail, 0px)) -9px;
+}
+[data-under='true'] > .robot-bubble::after {
+  top: -5.5px;
+  bottom: auto;
+  rotate: 225deg;
+}
 .robot-order-at {
   transition:
     opacity 0.3s,

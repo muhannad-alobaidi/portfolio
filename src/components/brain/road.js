@@ -21,6 +21,8 @@ export const STOPS = {
   KASHFIA: [20.5, -1],
   'ROWAD AL HELOOL': [27, 1],
 };
+/* where he stands himself: `beside` the newest job, and closer once it is open */
+export const HOST = { label: 'ROWAD AL HELOOL', s: 27, lane: 1, beside: [2.05, 1.25], high: 2.06 };
 export const FORK = [15.4, 20];
 export const GAP = [12.8, 17.4]; // the move from one city to the other
 export const TODAY = 32;

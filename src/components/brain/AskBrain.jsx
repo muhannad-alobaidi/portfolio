@@ -5,7 +5,8 @@
   and those light up. If the AI isn't reachable (or has no key yet), the brain
   answers from its own notes instead.
 
-  You ask the little robot in the corner. It is in the World's scene
+  You ask the little robot in the corner, next to the whole brain; inside a node it
+  is `away`, showing you round (guide.js), and what was asked waits here. It is in the World's scene
   (nano/Robot); here are only its speech bubble, a real text field, and the mood
   it should be in. While it thinks, bots fly off to search the brain.
 */
@@ -36,7 +37,7 @@ const useDock = () => {
   return spot;
 };
 
-const AskBrain = ({ brain, quiet }) => {
+const AskBrain = ({ brain, away }) => {
   const spot = useDock();
   const [open, setOpen] = useState(false);
   const [there, setThere] = useState(false); // the robot, in its corner
@@ -48,8 +49,8 @@ const AskBrain = ({ brain, quiet }) => {
   useEffect(() => () => running.current?.abort(), []);
 
   useEffect(() => {
-    if (open) input.current?.focus({ preventScroll: true });
-  }, [open]);
+    if (open && !away) input.current?.focus({ preventScroll: true });
+  }, [open, away]);
 
   // the robot acts it out
   const spoken = reply && !reply.busy;
@@ -68,7 +69,8 @@ const AskBrain = ({ brain, quiet }) => {
     };
   }, []);
 
-  const light = (paths, fly) => brain.current?.light(paths, { fly });
+  // the answer stays here, so the camera does too
+  const light = paths => brain.current?.light(paths);
 
   const ask = async text => {
     const asked = text.trim().slice(0, 300);
@@ -80,7 +82,7 @@ const AskBrain = ({ brain, quiet }) => {
     sounds.note();
 
     const found = recall(asked);
-    light(found.map(f => f.path), false);
+    light(found.map(f => f.path));
 
     const timeout = setTimeout(() => abort.abort('slow'), 30000);
     const looked = wait(LOOK_AROUND);
@@ -110,7 +112,7 @@ const AskBrain = ({ brain, quiet }) => {
           const paths = knownPaths(
             all.slice(6, cut).split(';').map(s => s.trim())
           );
-          if (paths.length) light(paths, true);
+          if (paths.length) light(paths);
         }
         const body = (named ? all.slice(cut + 1) : all).trimStart();
         if (!body) continue;
@@ -127,7 +129,7 @@ const AskBrain = ({ brain, quiet }) => {
       await looked;
       // a newer question replaced this one; it owns the panel now
       if (running.current !== abort) return;
-      light(found.map(f => f.path), true);
+      light(found.map(f => f.path));
       setReply({ asked, text: answerFromMemory(found), busy: false, notes: true });
     } finally {
       clearTimeout(timeout);
@@ -139,7 +141,7 @@ const AskBrain = ({ brain, quiet }) => {
     running.current = null;
     setReply(null);
     setOpen(false);
-    brain.current?.light([], { fly: false });
+    brain.current?.light([]);
   }, [brain]);
 
   const greet = () => {
@@ -152,6 +154,7 @@ const AskBrain = ({ brain, quiet }) => {
     setOpen(true);
   };
 
+  if (away) return null;
   return (
     <>
       <button
@@ -163,7 +166,7 @@ const AskBrain = ({ brain, quiet }) => {
         style={{ left: spot.x, top: spot.y - spot.unit * 0.35, width: spot.unit * 1.1, height: spot.unit * 1.5 }}
       />
 
-      {!open && there && !quiet && (
+      {!open && there && (
         <button
           type="button"
           onClick={greet}

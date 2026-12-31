@@ -9,11 +9,10 @@
 import * as THREE from 'three';
 import { HALF, PLANE } from '../world/page';
 import { rest, spring } from './spring';
-import { STOPS, TODAY, smooth, spot } from './road';
+import { FORK, GAP, HOST, STOPS, TODAY, smooth, spot } from './road';
 
 const POST = 1.15; // how high the signs are
 const BACK = 6.2; // you stand this far before a job
-const PAUSE = 3600; // ms at each stop, while nobody has touched it
 const FONT = 'Poppins, sans-serif';
 const CYAN = '75,232,255';
 const AMBER = '255,195,107';
@@ -48,11 +47,12 @@ export function createPath(leaves, calm) {
   const walk = rest(slots[0] - 7);
   const aside = rest(); // 1: something is open
   const side = rest(); // to the lane of the open one
+  const fore = { v: null, s: 0 }; // the robot, along the road
+  const wide = rest(-1); // and beside the middle of it
   const lookX = rest();
   const lookY = rest();
   let goal = 0;
-  let auto = !calm;
-  let since = 0;
+  let fresh = !calm; // nobody has been here yet
   let unit = 100;
   let pulled = 0; // by a finger or the mouse, in units of the road
 
@@ -96,12 +96,83 @@ export function createPath(leaves, calm) {
     lift: -0.23,
     taken: (w, h) => [[0, w, h * 0.27, h]],
 
+    order,
+    /* where he stands. A phone has no room beside the sign: there it is in front of
+       it, below the words */
+    get him() {
+      const o = panels[this.host].out.v;
+      const phone = size[0] < 900 ? 1 - o : 0;
+      const [wide, far] = HOST.beside;
+      const close = size[0] < 900 ? 0.98 : far;
+      const s = HOST.s - 3 * phone;
+      const x = spot(HOST.s, HOST.lane)[0] + (wide + (close - wide) * o) * (1 - phone) - 0.72 * phone;
+      return [x, spot(s)[1], -s];
+    },
+    host: leaves.findIndex(l => l.label === HOST.label),
+    get goal() {
+      return goal;
+    },
+    /* the robot walks ahead of you, on the outer side of the jobs */
+    guide(leaf, { w, h, dt, open }) {
+      const p = panels[leaf];
+      const now = calm ? 0.01 : 1;
+      const side = p.lane > 0 ? 1 : -1;
+      if (fore.v === null) Object.assign(fore, rest(p.s - 4));
+      // on a phone in front of the sign, as the words fill the width
+      const stand = p.s - (size[0] < 900 && open < 0 ? 1.7 : 0);
+      spring(fore, stand, dt, 1.9 * now);
+      const beside = size[0] < 900 ? 0.8 : open >= 0 ? 1.5 : 1.55;
+      const lane = p.lane * 1.75 + side * beside;
+      spring(wide, lane, dt, 1.3 * now);
+      if (leaf === this.host && fore.v > HOST.s - 3.4) {
+        // he is there himself: it flies up beside him
+        const [hx, hy, hz] = this.him;
+        const small = size[0] < 900;
+        const by = see(open >= 0 ? p.at[0] - 1.75 : hx + (small ? 1.45 : 1.3), hy + 0.7, hz);
+        const him = see(hx, hy + HOST.high * 0.88, hz);
+        const top = see(hx, hy + HOST.high + 0.1, hz);
+        const feet = see(hx, hy - 0.08, hz);
+        if (by && him)
+          return {
+            x: Math.max(40, Math.min(w - 34, by[0])),
+            y: by[1],
+            unit: (PLANE / by[2]) * unit * (small && open >= 0 ? 0.6 : 0.92),
+            dir: open >= 0 ? 1 : -1,
+            look: him,
+            act: 'wave',
+            there: Math.abs(walk.v - p.s) < 1,
+            host: [top[0], top[1], feet[1]],
+            under: small && open < 0,
+          };
+      }
+      const s = Math.max(fore.v, walk.v - 3);
+      const foot = spot(s);
+      // the road is only as wide as this once it has split
+      const x = foot[0] + wide.v - p.lane * 1.75 * (1 - smooth(...FORK, s));
+      // no road in between: up it goes, next to the airliner
+      const up = 0.8 * smooth(GAP[0] - 0.6, GAP[0] + 1, s) * (1 - smooth(GAP[1] - 1, GAP[1] + 0.6, s));
+      const here = see(x, foot[1] + up, foot[2]) || [w / 2, h, PLANE];
+      const next = spot(s + 0.5);
+      return {
+        x: Math.max(34, Math.min(w - 34, here[0])),
+        y: Math.min(h - 70, here[1]),
+        unit: (PLANE / here[2]) * unit * 1.05,
+        dir: -side,
+        look: p.top ? [p.top[0], p.top[1]] : [w / 2, h / 3],
+        walk: Math.min(1, Math.abs(fore.s) / 1.2),
+        fly: up > 0.15,
+        heading: Math.PI - (next[0] - foot[0]) * 1.4,
+        tilt: 0.2 * (1 - aside.v),
+        under: size[0] < 900,
+        there: Math.abs(fore.v - stand) < 0.25 && Math.abs(wide.v - lane) < 0.4,
+      };
+    },
     show(leaf) {
-      auto = false;
+      fresh = false;
       goal = slotOf(leaf);
     },
     step(way) {
-      auto = false;
+      fresh = false;
       goal = Math.max(0, Math.min(last, goal + way));
     },
     next(i, way) {
@@ -109,7 +180,7 @@ export function createPath(leaves, calm) {
       return order[Math.max(0, Math.min(order.length - 1, k))];
     },
     drag(px) {
-      auto = false;
+      fresh = false;
       pulled -= px / (unit * 0.45);
     },
     drop() {
@@ -130,16 +201,11 @@ export function createPath(leaves, calm) {
       const narrow = w < 900;
       const now = calm ? 0.01 : 1;
 
-      since = open >= 0 || hot >= 0 || alpha < 0.9 ? 0 : since + dt * 1000;
-      if (auto && since > PAUSE && goal < last) {
-        since = 0;
-        goal += 1;
-      }
       if (open >= 0) goal = slotOf(open);
       const to = Math.max(slots[0] - 2, Math.min(slots[last] + 2, slots[goal] + pulled));
       // starts out a little before the first job and walks up to it
       if (alpha > 0.02) spring(walk, to, dt, 1.45 * now);
-      else if (auto) walk.v = slots[0] - 7;
+      else if (fresh) walk.v = slots[0] - 7;
       spring(aside, open >= 0 ? 1 : 0, dt, 1.1 * now);
       if (open >= 0) spring(side, panels[open].at[0] - spot(panels[open].s)[0], dt, 1.1 * now);
       const inside = mx > 0 && mx < w && my > 0 && my < h && !calm;

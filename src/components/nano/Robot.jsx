@@ -22,9 +22,10 @@ import { takeGlobe } from './globe';
 import { createLife } from './life';
 import { createPaper } from './paper';
 import { visible, watcher } from '../canvas/sight';
-import { animate, buildMascot, land, play, strike } from './mascot';
-import { dockMatrix, nano } from './nano';
-import { hush, say, talk, talking } from './speech';
+import { POSES, animate, buildMascot, land, play, strike } from './mascot';
+import { dock, nano, spotMatrix } from './nano';
+import { rest, spring } from '../brain/spring';
+import { hush, say, speaking, talk, talking } from './speech';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 
@@ -55,6 +56,7 @@ const SPOTS = [
 
 // the lap: an ellipse that clears the desk, the monitor and him
 const LAP = { x: -0.2, z: 1.6, rx: 4.3, rz: 3.95 };
+const UP = new THREE.Vector3(0, 1, 0);
 const TAU = Math.PI * 2;
 const shortest = a => Math.atan2(Math.sin(a), Math.cos(a));
 const round = a => ((a % TAU) + TAU) % TAU;
@@ -316,6 +318,7 @@ const Robot = ({ progress }) => {
       visits: 0,
       shade: { ...ROUND },
       sparks: 0,
+      on: {}, // the page: springs for where it is there, see guide.js
       ring: 1,
       was: null, // where it was solid last
       pos: new THREE.Vector3(),
@@ -590,7 +593,7 @@ const Robot = ({ progress }) => {
     root.visible = solid > 0;
     nano.touring = inRoom && solid >= 1 && !!s.path && s.t < 1;
     snores.visible = false;
-    if (!root.visible || nano.at !== 'desk' || !nano.stays) if (talking()) hush();
+    if (!root.visible || !nano.stays || (nano.at !== 'desk' && !nano.guide)) if (talking()) hush();
     if (!root.visible) {
       s.was = null;
       return;
@@ -601,21 +604,91 @@ const Robot = ({ progress }) => {
 
     /* ── on the page: the ask bot ── */
     if (nano.at === 'dock') {
-      if (fresh) strike(bot, 'float', t);
+      const { guide } = nano;
+      const goal = guide || dock(size.width, size.height);
+      const { on } = s;
+      if (fresh) {
+        strike(bot, 'float', t);
+        for (const key of ['x', 'y', 'unit', 'z']) on[key] = rest(goal[key] || 0);
+        on.yaw = on.stand = 0;
+      }
+      // from its corner to whatever it is showing you, and back
+      const glide = calm ? 0.01 : guide?.walk === undefined && !guide?.pull ? 1.05 : 0.35;
+      const px = spring(on.x, goal.x, dt, glide);
+      const py = spring(on.y, goal.y, dt, glide);
+      const unit = spring(on.unit, goal.unit, dt, glide);
+      // in front of the pictures, which are solid
+      const z = spring(on.z, guide ? 1 : 0, dt, glide);
+      nano.where = { x: px, y: py, unit, z };
+      nano.near = Math.hypot(px - goal.x, py - goal.y) < unit * 0.4;
+      const going = Math.hypot(on.x.s, on.y.s) / unit; // its own lengths a second
+      const walks = guide?.walk !== undefined;
+      const flies = walks && guide.fly; // over the gap in the road
+      const moving = walks ? +flies : smoothstep(going, 0.6, 2.2);
+      const pose = !guide ? 'float' : guide.pull ? 'push' : walks && !flies ? 'stand' : moving > 0.5 ? 'fly' : guide.pose || 'float';
+      const stands = pose === 'stand';
+      on.stand = damp(on.stand, stands ? 1 : 0, 6, dt);
+
       // held up by its jets: it rises on a push, sinks, and never quite hangs level
-      const push = calm ? 0 : Math.sin(t * 1.4);
-      dockMatrix(size, s.m, push * 4 * solid);
+      const air = 1 - on.stand;
+      const push = calm ? 0 : Math.sin(t * 1.4) * air;
+      spotMatrix(nano.where, size, s.m, push * 4 * solid);
       s.pos.setFromMatrixPosition(s.m);
       root.matrix.multiplyMatrices(fromPage(camera, s.page), s.m);
-      if (!calm) root.matrix.multiply(s.page.makeRotationZ(Math.sin(t * 0.9) * 0.05 * solid));
+      if ((flies || (going > 1.5 && !walks)) && !calm) {
+        s.sparks += dt * 40;
+        while (s.sparks > 1) {
+          s.sparks--;
+          trail.drop(s.way.copy(s.pos).applyMatrix4(s.page), 0.08);
+        }
+      }
+      let heading = 0.5;
+      if (guide) {
+        heading = guide.dir * 0.55;
+        if (guide.pull) heading = guide.dir * 1.05;
+        else if (walks) heading = lerp(heading, guide.heading, guide.walk);
+        else heading = lerp(heading, Math.sign(on.x.s) * 0.95, moving);
+      }
+      on.yaw = calm ? heading - POSES[pose].turn : damp(on.yaw, heading - POSES[pose].turn, 5, dt);
+      if (guide?.tilt) root.matrix.multiply(s.page.makeRotationX(guide.tilt));
+      if (!calm)
+        root.matrix.multiply(
+          s.page.makeRotationZ((Math.sin(t * 0.9) * 0.05 * air - clamp(on.x.s / unit, -4, 4) * 0.07 * moving) * solid)
+        );
+      root.matrix.multiply(s.page.makeRotationY(on.yaw));
+
       const m = mouse.current;
-      if (performance.now() - m.moved < 5000) {
+      if (guide && (guide.fresh || moving > 0.5)) {
+        // at what it is about, and then at you
+        s.look.set((guide.look[0] - px) / unit, (py - guide.look[1]) / unit - 0.7, 1.7);
+      } else if (performance.now() - m.moved < 5000) {
         s.look.set(m.x - s.pos.x, m.y - s.pos.y - 0.4, 2.4);
-      } else s.look.set(0.8, 0.12, 2.2);
+      } else s.look.set(guide ? 0 : 0.8, 0.12, 2.2);
+      s.look.applyAxisAngle(UP, -on.yaw);
+      if (nano.act) {
+        if (!calm) play(bot, nano.act);
+        nano.act = null;
+      }
       bot.lamp.value = 1.15;
-      bot.now.jet = damp(bot.now.jet, solid < 1 ? 0 : 0.75 + 0.2 * (calm ? 0 : Math.cos(t * 1.4)), 5, dt);
-      animate(bot, calm ? 0 : t, calm ? 1 : dt, { pose: 'float', look: s.look, mood: nano.mood });
+      const jets = solid < 1 || stands ? 0 : 0.75 + 0.35 * moving + 0.2 * (calm ? 0 : Math.cos(t * 1.4));
+      bot.now.jet = damp(bot.now.jet, jets, 5, dt);
+      bot.now.walk = damp(bot.now.walk, walks && !flies ? guide.walk : 0, 8, dt);
+      bot.now.stride += 11.5 * bot.now.walk * dt;
+      const line = speaking();
+      const his = line?.who === 'host' && guide?.host;
+      const mood = !guide ? nano.mood : line && !his ? 'talk' : 'busy';
+      animate(bot, calm ? 0 : t, calm ? 1 : dt, { pose, look: s.look, mood });
       root.matrixWorldNeedsUpdate = true;
+      if (guide && talking() && talk.guide) {
+        // away from what it is about, its tail stays over its head
+        const half = (talk.guide.lastElementChild?.offsetWidth ?? 180) / 2;
+        const [tx, top, feet] = his || [px, py - unit * 1.42, guide.host?.[2] ?? py + 4];
+        const x = clamp(tx + (his ? guide.dir : -guide.dir) * (half - 26), half + 8, size.width - half - 8 - (size.width > 767 ? 70 : 0));
+        const y = guide.under ? feet : Math.max(70, top);
+        talk.guide.dataset.under = !!guide.under;
+        talk.guide.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+        talk.guide.style.setProperty('--tail', `${clamp(tx - x, 18 - half, half - 18).toFixed(1)}px`);
+      }
       return;
     }
 
