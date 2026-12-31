@@ -9,12 +9,12 @@ import { ChevronIcon, TerminalIcon, TrashIcon } from './icons';
   too (via `signal`) when a project is opened from the UI.
 */
 const SPAN_COLOR = {
-  out: 'text-[#aebed6]',
-  dim: 'text-[#5d7290]',
+  out: 'text-ide-text',
+  dim: 'text-ide-muted',
   ok: 'text-[#62de8a]',
   err: 'text-[#ff7b88]',
-  neon: 'text-[#4be8ff]',
-  cmd: 'text-[#e8f2ff]',
+  neon: 'text-ide-accent',
+  cmd: 'text-ide-strong',
   user: 'text-[#62de8a]',
   path: 'text-[#7fb4ff]',
 };
@@ -48,6 +48,7 @@ const HELP_LINES = [
   ['ls', 'list the projects on this machine'],
   ['open <name>', "open a project tab — try 'open baity-app'"],
   ['cat readme.md', 'back to the welcome tab'],
+  ['ask <question>', 'ask Claude about my work'],
   ['whoami', 'who is this guy?'],
   ['contact', 'open a channel'],
   ['clear', 'wipe the terminal'],
@@ -56,7 +57,7 @@ const HELP_LINES = [
   line([txt('ok', `  ${cmd.padEnd(16)}`), txt('dim', desc)])
 );
 
-const Terminal = ({ signal, openProject, openReadme, closeUi, defaultCollapsed }) => {
+const Terminal = ({ signal, openProject, openReadme, askClaude, closeUi, defaultCollapsed }) => {
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const userToggled = useRef(false);
   const [lines, setLines] = useState(GREETING);
@@ -162,6 +163,11 @@ const Terminal = ({ signal, openProject, openReadme, closeUi, defaultCollapsed }
           print(line([txt('err', `  cat: ${arg || '?'}: no such file`)]));
         }
         break;
+      case 'ask':
+      case 'claude':
+        askClaude(arg);
+        print(line([txt('ok', '  ✓ '), txt('out', arg ? 'asked Claude' : 'opened Claude')]));
+        break;
       case 'whoami':
         print(
           line([
@@ -257,19 +263,19 @@ const Terminal = ({ signal, openProject, openReadme, closeUi, defaultCollapsed }
   };
 
   return (
-    <div className="shrink-0 bg-[#070c16] border-t border-[#1b2a42]">
+    <div className="shrink-0 bg-ide-chrome border-t border-ide-line">
       <div className="flex items-center gap-2 h-6 px-3 select-none">
-        <TerminalIcon size={11} className="text-[#5d7290]" />
+        <TerminalIcon size={11} className="text-ide-muted" />
         <button
           onClick={toggle}
-          className="text-[9px] tracking-[2px] text-[#aebed6] border-b border-[#4be8ff] pb-px"
+          className="text-[9px] tracking-[2px] text-ide-text border-b border-ide-accent pb-px"
         >
           TERMINAL
         </button>
-        <span className="text-[9px] tracking-wider text-[#46587a] hidden @3xl:inline">
+        <span className="text-[9px] tracking-wider text-ide-faint hidden @3xl:inline">
           zsh — interactive, really
         </span>
-        <div className="ml-auto flex items-center gap-1 text-[#5d7290]">
+        <div className="ml-auto flex items-center gap-1 text-ide-muted">
           <button
             title="clear terminal"
             onClick={() => setLines([])}
@@ -302,7 +308,7 @@ const Terminal = ({ signal, openProject, openReadme, closeUi, defaultCollapsed }
                     href={s.href}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-[#4be8ff] underline decoration-[#4be8ff]/40 hover:decoration-[#4be8ff]"
+                    className="text-ide-accent underline decoration-ide-accent/40 hover:decoration-ide-accent"
                   >
                     {s.x}
                   </a>
@@ -334,7 +340,7 @@ const Terminal = ({ signal, openProject, openReadme, closeUi, defaultCollapsed }
               spellCheck={false}
               autoComplete="off"
               aria-label="terminal input"
-              className="flex-1 min-w-0 bg-transparent outline-none border-none font-mono text-[#e8f2ff] caret-[#4be8ff] placeholder:text-[#33415c]"
+              className="flex-1 min-w-0 bg-transparent outline-none border-none font-mono text-ide-strong caret-ide-accent placeholder:text-ide-ghost"
               placeholder="help"
             />
           </div>

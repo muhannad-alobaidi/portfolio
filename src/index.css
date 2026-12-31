@@ -10,6 +10,26 @@
   --color-neon: #4be8ff;
   --shadow-card: 0px 35px 120px -15px rgba(7, 25, 38, 0.9);
   --breakpoint-xs: 450px;
+
+  /* the editor on the monitor; [data-theme] further down swaps these */
+  --color-ide-bg: #0d1424;
+  --color-ide-side: #0a101d;
+  --color-ide-chrome: #070c16;
+  --color-ide-active: #152540;
+  --color-ide-line: #1b2a42;
+  --color-ide-ghost: #33415c;
+  --color-ide-faint: #46587a;
+  --color-ide-muted: #5d7290;
+  --color-ide-soft: #8298b5;
+  --color-ide-text: #aebed6;
+  --color-ide-bright: #cdd9ec;
+  --color-ide-strong: #e8f2ff;
+  --color-ide-accent: #4be8ff;
+  --color-ide-accent-hi: #7df0ff;
+  --color-ide-on-accent: #04121c;
+  --color-ide-status: #0b2231;
+  --color-ide-status-line: #16314a;
+  --color-ide-status-text: #9fdcef;
 }
 
 @layer base {
@@ -916,7 +936,6 @@ html {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    font-family: 'Poppins', sans-serif;
     /* scroll-behavior deliberately NOT set here: applied to every element it
        fights the snap container, and the only place that wants smooth scrolling
        (the back-to-top monogram) already passes behavior:'smooth' itself */
@@ -925,6 +944,11 @@ html {
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
+  }
+
+  /* inherited, not set on `*`: that overrode font-mono on everything inside it */
+  html {
+    font-family: 'Poppins', sans-serif;
   }
 
   /* only on the root scroller: prevents bounce/pull-to-refresh without
@@ -1099,6 +1123,58 @@ html {
 }
 
 /* ── monitor IDE (what's on the screen) ─────────────────────────── */
+
+/* the command palette, dropping in from the title bar */
+@keyframes paletteIn {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+.palette-in {
+  animation: paletteIn 0.16s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .palette-in {
+    animation: none;
+  }
+}
+
+[data-theme='claude'] {
+  --color-ide-bg: #262624;
+  --color-ide-side: #1f1e1d;
+  --color-ide-chrome: #191817;
+  --color-ide-active: #3a3733;
+  --color-ide-line: #3b3935;
+  --color-ide-ghost: #5c5851;
+  --color-ide-faint: #7d786f;
+  --color-ide-muted: #989287;
+  --color-ide-soft: #b3ada1;
+  --color-ide-text: #cfc9bd;
+  --color-ide-bright: #e3ded3;
+  --color-ide-strong: #faf9f5;
+  --color-ide-accent: #d97757;
+  --color-ide-accent-hi: #e89274;
+  --color-ide-on-accent: #1f1410;
+  --color-ide-status: #33251f;
+  --color-ide-status-line: #4a3329;
+  --color-ide-status-text: #ecc3b2;
+}
+[data-theme='contrast'] {
+  --color-ide-bg: #05080f;
+  --color-ide-side: #03050a;
+  --color-ide-chrome: #000000;
+  --color-ide-active: #17335c;
+  --color-ide-line: #3d5578;
+  --color-ide-ghost: #7488a6;
+  --color-ide-faint: #8fa3c2;
+  --color-ide-muted: #a5b7d2;
+  --color-ide-soft: #c2d0e6;
+  --color-ide-text: #dbe5f4;
+  --color-ide-bright: #edf3fc;
+  --color-ide-strong: #ffffff;
+  --color-ide-status-text: #d3f4ff;
+}
 
 /* cascading code reveal in the fake editor */
 @keyframes lineIn {

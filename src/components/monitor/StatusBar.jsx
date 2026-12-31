@@ -23,8 +23,8 @@ const StatusBar = ({ project }) => {
   const mm = String(now.getMinutes()).padStart(2, '0');
 
   return (
-    <div className="flex items-center h-[20px] @3xl:h-[22px] shrink-0 bg-[#0b2231] border-t border-[#16314a] text-[9px] @3xl:text-[10px] text-[#9fdcef] select-none overflow-hidden">
-      <span className="flex items-center h-full px-2 bg-[#4be8ff] text-[#04121c] font-bold gap-1">
+    <div className="flex items-center h-[20px] @3xl:h-[22px] shrink-0 bg-ide-status border-t border-ide-status-line text-[9px] @3xl:text-[10px] text-ide-status-text select-none overflow-hidden">
+      <span className="flex items-center h-full px-2 bg-ide-accent text-ide-on-accent font-bold gap-1">
         ⚡ muha-os
       </span>
       <span className="flex items-center gap-1 px-2 hover:bg-white/10 h-full">

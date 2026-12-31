@@ -25,12 +25,12 @@ const FileRow = ({ project, active, onClick, depth = 1 }) => (
     onClick={onClick}
     className={`relative w-full flex items-center gap-2 py-[3px] pr-2 text-left font-mono text-[11px] leading-tight transition-colors ${
       active
-        ? 'bg-[#152540] text-[#e8f2ff]'
-        : 'text-[#8298b5] hover:bg-white/[0.04] hover:text-[#cdd9ec]'
+        ? 'bg-ide-active text-ide-strong'
+        : 'text-ide-soft hover:bg-white/[0.04] hover:text-ide-bright'
     }`}
     style={{ paddingLeft: `${depth * 14 + 8}px` }}
   >
-    {active && <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[#4be8ff]" />}
+    {active && <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-ide-accent" />}
     <LangDot lang={project.lang} />
     <span className="truncate">{project.file}</span>
   </button>
@@ -50,15 +50,15 @@ const Explorer = ({ open, activeTab, openProject, openReadme }) => {
     });
 
   return (
-    <div className="hidden @3xl:flex flex-col w-44 @6xl:w-52 shrink-0 bg-[#0a111f] border-r border-[#1b2a42] select-none">
-      <div className="px-3 py-2 text-[9px] tracking-[2px] text-[#5d7290]">
+    <div className="hidden @3xl:flex flex-col w-44 @6xl:w-52 shrink-0 bg-ide-side border-r border-ide-line select-none">
+      <div className="px-3 py-2 text-[9px] tracking-[2px] text-ide-muted">
         EXPLORER
       </div>
 
-      <div className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold tracking-wide text-[#aebed6]">
+      <div className="flex items-center gap-1 px-2 py-1 text-[10px] font-semibold tracking-wide text-ide-text">
         <ChevronIcon open size={10} />
         <span>PROJECTS</span>
-        <span className="ml-auto font-mono text-[9px] text-[#46587a]">
+        <span className="ml-auto font-mono text-[9px] text-ide-faint">
           ~/projects
         </span>
       </div>
@@ -71,17 +71,17 @@ const Explorer = ({ open, activeTab, openProject, openReadme }) => {
             <div key={folder}>
               <button
                 onClick={() => toggleFolder(folder)}
-                className="w-full flex items-center gap-1.5 pl-3 pr-2 py-[3px] text-[11px] font-mono text-[#aebed6] hover:bg-white/[0.04]"
+                className="w-full flex items-center gap-1.5 pl-3 pr-2 py-[3px] text-[11px] font-mono text-ide-text hover:bg-white/[0.04]"
               >
                 <ChevronIcon open={isOpen} size={10} />
                 <span className="text-[#7fb4ff]">{folder}/</span>
-                <span className="ml-auto text-[9px] text-[#46587a]">
+                <span className="ml-auto text-[9px] text-ide-faint">
                   {items.length}
                 </span>
               </button>
               {isOpen && (
                 <div className="relative">
-                  <span className="absolute left-[18px] top-0 bottom-0 w-px bg-[#1b2a42]" />
+                  <span className="absolute left-[18px] top-0 bottom-0 w-px bg-ide-line" />
                   {items.map(p => (
                     <FileRow
                       key={p.id}
@@ -111,19 +111,19 @@ const Explorer = ({ open, activeTab, openProject, openReadme }) => {
           onClick={openReadme}
           className={`relative w-full flex items-center gap-2 py-[3px] pr-2 pl-[22px] text-left font-mono text-[11px] transition-colors ${
             activeTab === 'readme'
-              ? 'bg-[#152540] text-[#e8f2ff]'
-              : 'text-[#8298b5] hover:bg-white/[0.04] hover:text-[#cdd9ec]'
+              ? 'bg-ide-active text-ide-strong'
+              : 'text-ide-soft hover:bg-white/[0.04] hover:text-ide-bright'
           }`}
         >
           {activeTab === 'readme' && (
-            <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-[#4be8ff]" />
+            <span className="absolute left-0 top-0 bottom-0 w-[2px] bg-ide-accent" />
           )}
           <LangDot lang="md" />
           <span>README.md</span>
         </button>
       </div>
 
-      <div className="px-3 py-2 border-t border-[#1b2a42] text-[9px] font-mono text-[#46587a]">
+      <div className="px-3 py-2 border-t border-ide-line text-[9px] font-mono text-ide-faint">
         {PROJECTS.length} repos
       </div>
     </div>

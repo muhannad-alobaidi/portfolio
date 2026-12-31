@@ -24,18 +24,18 @@ const BrowserFrame = ({ project }) => {
   const host = live ? hostOf(project.links.preview) : project.devHost;
 
   return (
-    <div className="rounded-lg border border-[#1b2a42] bg-[#0a101d] overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
-      <div className="flex items-center gap-2 h-7 px-2.5 bg-[#070c16] border-b border-[#1b2a42]">
+    <div className="rounded-lg border border-ide-line bg-ide-side overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
+      <div className="flex items-center gap-2 h-7 px-2.5 bg-ide-chrome border-b border-ide-line">
         <span className="flex gap-1.5 shrink-0">
           <span className="w-2 h-2 rounded-full bg-[#ff5f57]" />
           <span className="w-2 h-2 rounded-full bg-[#febc2e]" />
           <span className="w-2 h-2 rounded-full bg-[#28c840]" />
         </span>
-        <span className="flex items-center gap-1.5 flex-1 min-w-0 max-w-[420px] mx-auto h-[18px] px-2 rounded-md bg-[#0d1424] border border-[#1b2a42] font-mono text-[8.5px] @3xl:text-[9.5px] text-[#8298b5]">
+        <span className="flex items-center gap-1.5 flex-1 min-w-0 max-w-[420px] mx-auto h-[18px] px-2 rounded-md bg-ide-bg border border-ide-line font-mono text-[8.5px] @3xl:text-[9.5px] text-ide-soft">
           {live ? (
             <LockIcon size={9} />
           ) : (
-            <span className="px-1 rounded-sm bg-[#4be8ff]/15 text-[#4be8ff] text-[7.5px] font-bold tracking-wider">
+            <span className="px-1 rounded-sm bg-ide-accent/15 text-ide-accent text-[7.5px] font-bold tracking-wider">
               DEV
             </span>
           )}
@@ -43,7 +43,7 @@ const BrowserFrame = ({ project }) => {
         </span>
         <span className="w-8 shrink-0" />
       </div>
-      <div className="group aspect-[16/10] overflow-hidden bg-[#0d1424]">
+      <div className="group aspect-[16/10] overflow-hidden bg-ide-bg">
         <img
           src={project.image}
           alt={`${project.title} screenshot`}
@@ -58,7 +58,7 @@ const Arrow = ({ dir, onClick }) => (
   <button
     onClick={onClick}
     aria-label={dir === 1 ? 'next screen' : 'previous screen'}
-    className="shrink-0 p-1 -m-1 text-[#46587a] hover:text-[#4be8ff] transition-colors"
+    className="shrink-0 p-1 -m-1 text-ide-faint hover:text-ide-accent transition-colors"
   >
     <span className="block" style={{ transform: dir === 1 ? 'none' : 'rotate(180deg)' }}>
       <ChevronIcon size={11} />
@@ -75,8 +75,8 @@ const PhoneFrame = ({ project }) => {
 
   return (
     <div className="mx-auto w-[150px] @3xl:w-[180px] @6xl:w-[200px]">
-      <div className="relative rounded-[26px] border-[5px] border-[#070c16] ring-1 ring-[#1b2a42] bg-black overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.5)]">
-        <div className="absolute top-[5px] left-1/2 -translate-x-1/2 w-14 h-[12px] bg-[#070c16] rounded-full z-10" />
+      <div className="relative rounded-[26px] border-[5px] border-ide-chrome ring-1 ring-ide-line bg-black overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.5)]">
+        <div className="absolute top-[5px] left-1/2 -translate-x-1/2 w-14 h-[12px] bg-ide-chrome rounded-full z-10" />
         <div className="relative aspect-[400/860]">
           {/* all screens stay mounted so switching is a crossfade, not a reload */}
           {shots.map((shot, n) => (
@@ -104,14 +104,14 @@ const PhoneFrame = ({ project }) => {
                   aria-label={shot.label}
                   aria-current={n === i}
                   className={`w-1 h-1 rounded-full transition-colors ${
-                    n === i ? 'bg-[#4be8ff]' : 'bg-[#28374f] hover:bg-[#46587a]'
+                    n === i ? 'bg-ide-accent' : 'bg-ide-ghost hover:bg-ide-faint'
                   }`}
                 />
               ))}
             </div>
             <Arrow dir={1} onClick={() => go(1)} />
           </div>
-          <p className="font-mono text-[8.5px] @3xl:text-[9.5px] text-[#5d7290] text-center">
+          <p className="font-mono text-[8.5px] @3xl:text-[9.5px] text-ide-muted text-center">
             {shots[i].label}
           </p>
         </div>

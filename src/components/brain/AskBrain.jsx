@@ -11,7 +11,8 @@
   it should be in. While it thinks, bots fly off to search the brain.
 */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { answerFromMemory, knownPaths, recall } from './recall';
+import { askClaude } from './askClaude';
+import { answerFromMemory, recall } from './recall';
 import { dock, nano } from '../nano/nano';
 import { sounds } from '../../utils/sound';
 
@@ -87,41 +88,15 @@ const AskBrain = ({ brain, away }) => {
     const timeout = setTimeout(() => abort.abort('slow'), 30000);
     const looked = wait(LOOK_AROUND);
     try {
-      const res = await fetch('/api/ask', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ question: asked }),
+      const body = await askClaude({
+        question: asked,
         signal: abort.signal,
+        onNodes: paths => paths.length && light(paths),
+        onText: async text => {
+          await looked;
+          if (running.current === abort) setReply({ asked, text, busy: true });
+        },
       });
-      if (!res.ok || !res.headers.get('content-type')?.startsWith('text/plain'))
-        throw new Error(`ask: ${res.status}`);
-
-      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      let all = '';
-      let placed = false;
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        all += value;
-        // first line: "NODES: SKILLS / MOBILE; PROJECTS / KASHFIA APP"
-        const cut = all.indexOf('\n');
-        if (cut < 0) continue;
-        const named = all.startsWith('NODES:');
-        if (named && !placed) {
-          placed = true;
-          const paths = knownPaths(
-            all.slice(6, cut).split(';').map(s => s.trim())
-          );
-          if (paths.length) light(paths);
-        }
-        const body = (named ? all.slice(cut + 1) : all).trimStart();
-        if (!body) continue;
-        await looked;
-        if (running.current !== abort) return;
-        setReply({ asked, text: body, busy: true });
-      }
-      const body = all.replace(/^NODES:.*(\n|$)/, '').trim();
-      if (!body) throw new Error('ask: empty');
       await looked;
       if (running.current !== abort) return;
       setReply({ asked, text: body, busy: false });
