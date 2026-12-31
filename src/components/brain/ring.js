@@ -1,8 +1,10 @@
 /*
   Where the pictures of the projects are. Every product has a place on a big ring
   seen a little from above, and its parts stand there together; an open one
-  leaves the ring and comes to the front. The brain engine moves it on and asks it
-  what is under the cursor, ProjectRing.jsx draws it.
+  leaves the ring and comes to the front. Over the middle of the ring is the hub,
+  where the line from the brain ends and a branch to every picture begins. The
+  brain engine moves it on and asks it what is under the cursor, ProjectRing.jsx
+  draws it.
 
   Page units (world/page.js) for the panels, CSS px for what goes in and for `box`.
 */
@@ -13,6 +15,8 @@ const RADIUS = 9;
 const RISE = 0.44; // how much of the depth is seen as height
 const WIDE = 1.6;
 const TALL = 540 / 1171;
+const HUB = 7; // height over the ring's middle
+const CYAN = '110,226,255';
 const PAUSE = 4200; // ms at each stop, while nobody has touched it
 
 /* the parts of a product, relative to the first one: x, z, turn */
@@ -52,6 +56,8 @@ export function createRing(leaves, calm) {
   let unit = 100; // css px in a page unit
   let fit = 1;
   let small = false;
+  let home = [0, 0]; // the brain, css px
+  let clock = 0;
 
   // the short way round from where it is
   const near = slot => goal + ((((slot - goal) % N) + N + N / 2) % N) - N / 2;
@@ -66,6 +72,12 @@ export function createRing(leaves, calm) {
     turn,
     aside,
     alpha: 0,
+    hub: [0, 0, 0],
+    root: null, // the hub in css px
+    /* how much of the nerves shows: on a phone an open picture is where the hub is */
+    get nerves() {
+      return small ? Math.max(0, 1 - aside.v * 2) : 1;
+    },
     get front() {
       return ((Math.round(turn.v) % N) + N) % N;
     },
@@ -85,8 +97,10 @@ export function createRing(leaves, calm) {
       goal = Math.round(goal + Math.max(-1, Math.min(1, turn.s * 0.25)));
     },
 
-    update({ dt, t, w, h, x0, y0, scale, alpha, open, hot, lit }) {
+    update({ dt, t, w, h, x0, y0, scale, alpha, open, hot, lit, home: brain }) {
       this.alpha = alpha;
+      home = brain;
+      clock = t;
       unit = h / 2 / HALF;
       const half = w / 2 / unit;
       const narrow = (small = w < 900);
@@ -103,6 +117,11 @@ export function createRing(leaves, calm) {
       spring(aside, open >= 0 ? 1 : 0, dt, 0.8 * now);
 
       const k = fit * scale;
+      const dx = (x0 - w / 2) / unit;
+      const dy = -(y0 - h / 2) / unit;
+      this.hub = [dx, HUB * k + dy, -RADIUS * k];
+      const seen = (PLANE / (PLANE + RADIUS * k)) * unit;
+      this.root = [w / 2 + this.hub[0] * seen, h / 2 - this.hub[1] * seen];
       panels.forEach((p, i) => {
         spring(p.out, i === open ? 1 : 0, dt, 0.85 * now);
         spring(p.hot, i === hot || lit?.has(i) ? 1 : 0, dt, 0.3);
@@ -136,8 +155,8 @@ export function createRing(leaves, calm) {
           tall += (big - tall) * o;
         }
 
-        p.x = x + (x0 - w / 2) / unit;
-        p.y = y - (y0 - h / 2) / unit;
+        p.x = x + dx;
+        p.y = y + dy;
         p.z = z;
         p.yaw = yaw;
         p.h = tall;
@@ -166,8 +185,32 @@ export function createRing(leaves, calm) {
       return best;
     },
 
-    /* the names under the products */
+    /* the line from the brain to the hub, and the names under the products */
     draw(cx, dpr, alpha) {
+      const [x, y] = this.root;
+      const line = alpha * this.nerves;
+      cx.save();
+      cx.scale(dpr, dpr);
+      cx.globalAlpha = line * 0.5;
+      cx.strokeStyle = `rgb(${CYAN})`;
+      cx.lineWidth = 1;
+      cx.beginPath();
+      cx.moveTo(x, y);
+      cx.quadraticCurveTo((x + home[0]) / 2, y, ...home);
+      cx.stroke();
+      const R = (small ? 20 : 30) * (calm ? 1 : 1 + 0.08 * Math.sin(clock / 620));
+      const glow = cx.createRadialGradient(x, y, 0, x, y, R);
+      glow.addColorStop(0, `rgba(${CYAN},0.75)`);
+      glow.addColorStop(0.35, `rgba(${CYAN},0.2)`);
+      glow.addColorStop(1, `rgba(${CYAN},0)`);
+      cx.globalAlpha = line;
+      cx.fillStyle = glow;
+      cx.fillRect(x - R, y - R, R * 2, R * 2);
+      cx.fillStyle = '#eafcff';
+      cx.beginPath();
+      cx.arc(x, y, small ? 2.5 : 3.5, 0, 7);
+      cx.fill();
+      cx.restore();
       const away = alpha * (1 - aside.v);
       if (away < 0.03) return;
       cx.textAlign = 'center';

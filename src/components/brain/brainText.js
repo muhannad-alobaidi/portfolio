@@ -355,7 +355,7 @@ export const BRAIN_GRAPH = {
         {
           label: 'THIS SITE',
           sub: 'react three fiber',
-          info: 'The portfolio you are looking at: React, Vite, three.js and a ported neural core.',
+          info: 'A portfolio you explore instead of read. It is all live 3D in the browser, seen through one continuous camera.',
           stat: 'you are here',
           tags: ['React', 'Vite', 'React Three Fiber', 'Blender'],
         },

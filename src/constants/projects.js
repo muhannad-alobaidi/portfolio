@@ -499,14 +499,15 @@ export const PROJECTS = [
     role: 'Everything',
     year: '2026',
     status: 'live',
-    blurb: 'The 3D workstation you are inside right now.',
+    blurb: 'The 3D site you are inside right now.',
     description:
-      'The site you are looking at — from inside its own monitor. React + Vite with a three.js workstation scene modelled in Blender, GPU particle hero, a neural-index brain and this very IDE you are reading this in.',
+      'A portfolio you explore instead of read. My name forms out of particles, my desk builds itself as a hologram, and a brain of two halves opens into six 3D scenes about my work. Everything runs live in the browser, on one continuous camera.',
     highlights: [
-      'React Three Fiber 3D scene',
-      'Custom Blender model & animations',
-      'GPU particle hero section',
-      'Recursive: you are viewing it on its own screen',
+      'A brain that opens into six 3D scenes: projects, experience, skills, education, about and contact',
+      'A robot that lives on the desk and answers questions about my work',
+      'A 3D workstation with a working monitor, phone and laptop',
+      'Soft sounds that the site makes itself, live in code',
+      'Loads in small steps to stay smooth, and calms down for people who prefer less motion',
     ],
     tech: [
       'React',

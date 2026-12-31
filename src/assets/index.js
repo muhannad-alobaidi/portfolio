@@ -58,7 +58,7 @@ import phone from './someIcons/phone.png';
 import project4 from './projects/4.webp';
 import project5 from './projects/5.webp';
 import project7 from './projects/7.webp';
-import project10 from './projects/myPortfolio.webp';
+import project10 from './projects/portfolio.webp';
 import project11 from './projects/salomaa.webp';
 import baityApp from './projects/baity-app.webp';
 import baityWebsite from './projects/baity-website.webp';
