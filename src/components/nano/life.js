@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { getStage, mouseProp as mouse, phoneProp, setStage } from '../../utils/stage';
 import { sounds } from '../../utils/sound';
 import { deliverCv } from '../../utils/cv';
+import { season } from '../../utils/season';
 import { FLOOR, below, carried, open, over } from './hold';
 import { land, play } from './mascot';
 import { nano } from './nano';
@@ -1018,14 +1019,31 @@ export function createLife({ me, bot, camera, controls, globe, paper, calm }) {
     },
   };
 
+  /* and whatever the season adds, made of the same verbs */
+  let extra = null;
+  const kit = {
+    me, bot, camera, places, wait, turnTo, stroll, walk, fly, act, you, towardsYaw,
+    /* off the paths, where only rejoin() finds the way back from */
+    astray: () => (at = towards = null),
+    arrived: n => ((at = n), (towards = null)),
+    /* in the air: not to be interrupted */
+    aloft: yes => (busy = yes),
+    /* there is something else to do */
+    called: () => !!asked,
+    /* the camera's next side, if it is following at all */
+    see: (x, z) => name === getStage().command && (view = Math.atan2(x, z)),
+  };
+  const script = what => scripts[what] ?? (extra ??= season.scripts?.(kit))?.[what];
+  const acts = () => ({ ...ACTS, ...season.acts });
+
   /* what next: something not done lately, that you are in a place to see */
   function choose() {
     if (idle && last && !times.nap) return 'nap';
     const orbit = controls();
     const heading = Math.atan2(camera.position.x, camera.position.z);
     const best = { score: -1 };
-    for (const [key, { at: place, side }] of Object.entries(ACTS)) {
-      if (key === last || (key === 'nap' && !last)) continue; // it has only just arrived
+    for (const [key, { at: place, side }] of Object.entries(acts())) {
+      if (key === last || season.acts?.[key]?.not() || (key === 'nap' && !last)) continue; // it has only just arrived
       if (key === 'shove' && !globe()?.up) continue;
       if (key === 'text' && !phoneProp.group) continue;
       // the camera goes round by itself while the robot is on its way
@@ -1082,15 +1100,16 @@ export function createLife({ me, bot, camera, controls, globe, paper, calm }) {
     phoneProp.taken = false;
     grip = 0;
     dropGlobe();
+    season.drop?.();
     me.asleep = me.edge = me.trail = false;
     me.jet = me.kick = me.wide = 0;
     busy = false;
     name = what;
-    if (what in ACTS) {
+    if (what in acts()) {
       last = what;
       times[what] = (times[what] ?? 0) + 1;
     }
-    job = scripts[what](detail);
+    job = script(what)(detail);
     job.next();
   }
 
@@ -1116,10 +1135,11 @@ export function createLife({ me, bot, camera, controls, globe, paper, calm }) {
     },
     /* a command from the visitor */
     ask(what) {
-      if (!(what in COMMANDS)) return;
+      const sides = { ...COMMANDS, ...season.sides };
+      if (!(what in sides)) return;
       asked = what;
       told(what);
-      const side = COMMANDS[what];
+      const side = sides[what];
       view = side && Math.atan2(...side);
       swing = 0;
     },
@@ -1142,6 +1162,7 @@ export function createLife({ me, bot, camera, controls, globe, paper, calm }) {
       name = null;
       busy = false;
       dropGlobe();
+      season.drop?.();
       nano.helping = mouse.held = false;
       me.edge = me.trail = false;
       me.kick = me.wide = 0;
@@ -1187,6 +1208,7 @@ export function createLife({ me, bot, camera, controls, globe, paper, calm }) {
     },
     /* once the robot has been posed: what it holds goes where its hands are */
     after() {
+      season.after?.(bot);
       if (hugging === 'home') globe().carry(globe().home, hug);
       else if (hugging) {
         const { body } = bot.parts;

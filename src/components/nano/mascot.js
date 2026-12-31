@@ -10,7 +10,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { festive } from '../../utils/season';
 import { LIGHT, LIT } from '../world/page';
+import { felt, fur } from '../xmas/hat';
 import { TINT } from './nano';
 
 const { damp, clamp } = THREE.MathUtils;
@@ -284,6 +286,17 @@ export function buildMascot() {
   fuse(antenna, steel, at(tube(0.007, 0.009, 0.12), 0, 0.075, 0));
   add(antenna, ball(0.04), amber, 0, 0.155, 0);
 
+  // Christmas: over one ear, clear of the antenna
+  const red = make(MeshStandardMaterial, { color: '#c1152a', roughness: 0.75, side: THREE.DoubleSide }, TINT.amber);
+  const white = make(MeshStandardMaterial, { color: '#f7f4ee', roughness: 0.95 }, TINT.shell);
+  if (festive) {
+    const hat = pivot(head, 0.185, 0.425, 0);
+    hat.rotation.z = -0.5;
+    hat.scale.setScalar(0.27);
+    add(hat, felt(), red);
+    add(hat, fur(), white);
+  }
+
   const elbows = [];
   const arms = [-1, 1].map(s => {
     const arm = pivot(body, s * 0.2, 0.3, 0);
@@ -336,7 +349,7 @@ export function buildMascot() {
     now: { ...FRESH, pose: { ...POSES.sit } },
     dispose() {
       root.traverse(o => o.geometry?.dispose());
-      for (const m of [shell, dark, joint, steel, glow, amber, flame, halo]) m.dispose();
+      for (const m of [shell, dark, joint, steel, glow, amber, red, white, flame, halo]) m.dispose();
     },
   };
 }

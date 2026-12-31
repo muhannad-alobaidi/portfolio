@@ -4,12 +4,13 @@
   workstation. Everything here is something it can already do by itself
   (nano/life.js), except for bringing the CV, which it only does when asked.
 */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { nano } from './nano/nano';
 import { CV, askCv, deliverCv, useCv } from '../utils/cv';
 import { prefersReducedMotion } from '../utils/device';
+import { festive } from '../utils/season';
 import { sounds } from '../utils/sound';
 import { setStage, useStage } from '../utils/stage';
 
@@ -53,6 +54,18 @@ const GLOBE = (
   <path d="M12 3.500a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM5.500 10h13M12 3.500c-3.600 3.800-3.600 9.200 0 13 3.600-3.800 3.600-9.200 0-13zM12 16.500v4M8.500 20.500h7" />
 );
 
+/* for a week (utils/season.js) */
+const TREE = <path d="M12 3 7.500 8.800h2.200L6 13.600h2.600L4.500 18.500h15l-4.100-4.900H18l-3.700-4.800h2.200L12 3zM12 18.500V21" />;
+const FESTIVE = [
+  ['tree', 'Decorate the tree', TREE],
+  ['gift', 'Open his present', <path key="i" d="M4.500 11h15v8.500h-15zM3.500 7.500h17V11h-17zM12 7.500v12M12 7.500C9.500 7.500 7.500 6.500 7.500 5s2.500-2 4.500 2.500C14 3 16.500 3.500 16.500 5s-2 2.500-4.500 2.500z" />],
+  ['own', 'Open its own present', <path key="i" d="M12 3.500a6.500 6.500 0 1 1 0 13 6.500 6.500 0 0 1 0-13zM8 16l-1.500 4.500h11L16 16M12 6.500 9.500 11.500h5L12 6.500zM12 11.500v1.500" />],
+  ['snowball', 'Throw a snowball', <path key="i" d="M15 6.500a5.500 5.500 0 1 1 0 11 5.500 5.500 0 0 1 0-11zM2.500 9.500h4M4 12.500h3M2.500 15.500h4" />],
+  ['snow', 'Make it snow', <path key="i" d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.800 4.500 12 6.500l2.200-2M9.800 19.500l2.200-2 2.200 2" />],
+  ['sing', 'Sing a carol', <path key="i" d="M12 4a5 5 0 0 1 5 5c0 4.500 2 6 2 7.500H5C5 15 7 13.500 7 9a5 5 0 0 1 5-5zM12 4V2.500M10 19a2.100 2.100 0 0 0 4 0" />],
+  ['fireworks', 'Fireworks', <path key="i" d="M12 9V3.500M12 20.500V15M9 12H3.500M20.500 12H15M9.900 9.900 6 6M18 18l-3.900-3.900M14.100 9.900 18 6M6 18l3.900-3.900" />],
+];
+
 const soft = { duration: 0.28, ease: [0.22, 0.7, 0.2, 1] };
 
 /* where the CV has got to, and the way out for whoever is in a hurry */
@@ -88,30 +101,17 @@ const Delivery = () => {
   );
 };
 
-const BotCommands = ({ here }) => {
-  const [open, setOpen] = useState(false);
+/* a button that widens into a row of icons; `children` gets what shows a label */
+const Dock = ({ id, label, hint: tip, icon, busy, open, setOpen, children }) => {
   const [hint, setHint] = useState(null);
   const box = useRef(null);
   const button = useRef(null);
-  const command = useStage('command');
-  const globe = useStage('globe');
-  const phone = useStage('phone');
-  const monitor = useStage('monitor');
-  const laptop = useStage('laptop');
-  const shown = here && !phone && !monitor && !laptop;
-
-  // nobody is waiting here for it any more
-  useEffect(() => {
-    if (shown) return;
-    setOpen(false);
-    deliverCv();
-  }, [shown]);
-  useEffect(() => {
-    if (!here) nano.command?.(null);
-  }, [here]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setHint(null);
+      return;
+    }
     const onDown = e => !box.current?.contains(e.target) && setOpen(false);
     const onKey = e => {
       if (e.key !== 'Escape') return;
@@ -124,22 +124,87 @@ const BotCommands = ({ here }) => {
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  }, [open, setOpen]);
 
   // a finger has nothing to hover with
-  const point = (e, label) => {
+  const point = (e, text) => {
     const el = e.currentTarget;
-    setHint({ label, x: el.offsetLeft + el.offsetWidth / 2 });
+    setHint({ label: text, x: el.offsetLeft + el.offsetWidth / 2 });
   };
-  const hinting = label => ({
-    onPointerEnter: e => e.pointerType === 'mouse' && point(e, label),
-    onFocus: e => e.currentTarget.matches(':focus-visible') && point(e, label),
+  const hinting = text => ({
+    onPointerEnter: e => e.pointerType === 'mouse' && point(e, text),
+    onFocus: e => e.currentTarget.matches(':focus-visible') && point(e, text),
     onBlur: () => setHint(null),
   });
 
+  return (
+    <div ref={box} className={`bot-dock ${open ? 'is-open' : ''}`} onPointerLeave={() => setHint(null)}>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            id={id}
+            role="group"
+            aria-label={label}
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 'auto', opacity: 1 }}
+            exit={{ width: 0, opacity: 0 }}
+            transition={{ duration: 0.42, ease: [0.22, 0.7, 0.2, 1] }}
+            className="bot-tray"
+          >
+            {children(hinting)}
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <button
+        ref={button}
+        type="button"
+        onClick={() => {
+          setHint(null);
+          setOpen(!open);
+        }}
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={label}
+        className={`bot-button ${busy ? 'is-busy' : ''}`}
+        {...(open ? {} : hinting(tip))}
+      >
+        <Icon size={21}>{icon}</Icon>
+      </button>
+      {/* one label that slides along to whatever is pointed at */}
+      <span className="bot-hint" data-on={!!hint} style={{ left: hint?.x }} aria-hidden="true">
+        {hint?.label}
+      </span>
+    </div>
+  );
+};
+
+const BotCommands = ({ here }) => {
+  const [open, setOpen] = useState(null); // robot | season
+  const command = useStage('command');
+  const globe = useStage('globe');
+  const phone = useStage('phone');
+  const monitor = useStage('monitor');
+  const laptop = useStage('laptop');
+  const shown = here && !phone && !monitor && !laptop;
+
+  // nobody is waiting here for it any more
+  useEffect(() => {
+    if (shown) return;
+    setOpen(null);
+    deliverCv();
+  }, [shown]);
+  useEffect(() => {
+    if (!here) nano.command?.(null);
+  }, [here]);
+
+  // each of the two only ever closes itself
+  const [setRobot, setSeason] = useMemo(
+    () => ['robot', 'season'].map(id => on => setOpen(was => (on ? id : was === id ? null : was))),
+    []
+  );
+
   const tell = what => {
-    setHint(null);
-    setOpen(false);
+    setOpen(null);
     sounds.tap();
     setStage({ holo: false });
     if (what === 'cv') {
@@ -157,78 +222,71 @@ const BotCommands = ({ here }) => {
     ...COMMANDS,
     globe === 'up' ? ['shove', 'Push the globe', GLOBE] : ['fetch', 'Get the globe', GLOBE],
   ];
+  const icons = (of, hinting) =>
+    of.map(([key, label, icon]) => (
+      <button
+        key={key}
+        type="button"
+        className="bot-do"
+        aria-label={label}
+        aria-pressed={command === key}
+        onClick={() => tell(key)}
+        {...hinting(label)}
+      >
+        <Icon size={18}>{icon}</Icon>
+      </button>
+    ));
+  const seasonal = festive && FESTIVE.some(([key]) => key === command);
 
   return (
     <>
       <AnimatePresence>
         {shown && (
           <motion.div
-            ref={box}
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={soft}
-            className="absolute right-0 md:right-1 top-full mt-2.5"
+            className="absolute right-0 md:right-1 top-full mt-2.5 flex flex-col items-end gap-2"
           >
-            <div className={`bot-dock ${open ? 'is-open' : ''}`} onPointerLeave={() => setHint(null)}>
-              <AnimatePresence initial={false}>
-                {open && (
-                  <motion.div
-                    id="bot-commands"
-                    role="group"
-                    aria-label="Robot commands"
-                    initial={{ width: 0, opacity: 0 }}
-                    animate={{ width: 'auto', opacity: 1 }}
-                    exit={{ width: 0, opacity: 0 }}
-                    transition={{ duration: 0.42, ease: [0.22, 0.7, 0.2, 1] }}
-                    className="bot-tray"
+            <Dock
+              id="bot-commands"
+              label="Robot commands"
+              hint="Tell the robot"
+              icon={HEAD}
+              busy={command && !seasonal}
+              open={open === 'robot'}
+              setOpen={setRobot}
+            >
+              {hinting => (
+                <>
+                  <button
+                    type="button"
+                    className="bot-cv"
+                    aria-label="Bring me the CV, as a PDF"
+                    onClick={() => tell('cv')}
+                    {...hinting('Bring me the CV')}
                   >
-                    <button
-                      type="button"
-                      className="bot-cv"
-                      aria-label="Bring me the CV, as a PDF"
-                      onClick={() => tell('cv')}
-                      {...hinting('Bring me the CV')}
-                    >
-                      <Icon size={17}>{PLANE}</Icon>
-                      CV
-                    </button>
-                    {list.map(([key, label, icon]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        className="bot-do"
-                        aria-label={label}
-                        aria-pressed={command === key}
-                        onClick={() => tell(key)}
-                        {...hinting(label)}
-                      >
-                        <Icon size={18}>{icon}</Icon>
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-              <button
-                ref={button}
-                type="button"
-                onClick={() => {
-                  setHint(null);
-                  setOpen(o => !o);
-                }}
-                aria-expanded={open}
-                aria-controls="bot-commands"
-                aria-label="Robot commands"
-                className={`bot-button ${command ? 'is-busy' : ''}`}
-                {...(open ? {} : hinting('Tell the robot'))}
+                    <Icon size={17}>{PLANE}</Icon>
+                    CV
+                  </button>
+                  {icons(list, hinting)}
+                </>
+              )}
+            </Dock>
+            {festive && (
+              <Dock
+                id="bot-season"
+                label="Holiday commands"
+                hint="Happy holidays"
+                icon={TREE}
+                busy={seasonal}
+                open={open === 'season'}
+                setOpen={setSeason}
               >
-                <Icon size={21}>{HEAD}</Icon>
-              </button>
-              {/* one label that slides along to whatever is pointed at */}
-              <span className="bot-hint" data-on={!!hint} style={{ left: hint?.x }} aria-hidden="true">
-                {hint?.label}
-              </span>
-            </div>
+                {hinting => icons(FESTIVE, hinting)}
+              </Dock>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

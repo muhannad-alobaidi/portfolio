@@ -485,6 +485,23 @@ export const sounds = {
     hum(118, 52, 0.32, 0.16 * force);
     hum(560, 505, 0.4, 0.025 * force, 0.01);
   },
+  // Christmas: a small bell, a lid coming off, a firework far away, and a snowball
+  bell: (f, volume = 0.05) => {
+    for (const [mul, vol, s] of [[1, 1, 1.5], [2.76, 0.3, 0.5], [5.4, 0.12, 0.22]]) knock(f * mul, f * mul, s, volume * vol);
+  },
+  pop: () => {
+    knock(320, 900, 0.09, 0.16);
+    rustle(0.5, 0.09);
+  },
+  burst: () => {
+    hum(90, 42, 0.7, 0.2);
+    glide(1800, 500, 1.3, 0.12);
+    rustle(1.4, 0.05);
+  },
+  splat: () => {
+    knock(260, 70, 0.16, 0.24);
+    rustle(0.35, 0.22);
+  },
   purr: () => {
     for (let i = 0; i < 14; i++) hum(64, 56, 0.07, 0.03 * Math.sin(((i + 1) / 15) * Math.PI), i * 0.085);
   },

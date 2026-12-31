@@ -18,6 +18,8 @@ import { prefersReducedMotion } from '../../utils/device';
 import { CLOCK } from './revealMaterial';
 import { visible, watcher } from './sight';
 import { paint } from '../world/page';
+import { festive, season } from '../../utils/season';
+import { nano } from '../nano/nano';
 
 const LIST = [
   {
@@ -57,6 +59,21 @@ const LIST = [
       setStage({ holo: true });
     },
   },
+  ...(festive
+    ? [
+        {
+          id: 'gift',
+          title: 'A present for me',
+          text: 'Let the robot open it',
+          at: [-3.05, 0.95, -1.32],
+          lift: 44,
+          side: 1, // the tree is on the other
+          // and not from behind the tree
+          seen: c => season.wrapped?.() && (c.x + 3.05) * 0.55 - (c.z + 1.32) * 0.83 < 0.7 * Math.hypot(c.x + 3.05, c.z + 1.32),
+          act: () => nano.command?.('gift'),
+        },
+      ]
+    : []),
 ];
 const FIRST = 0.8; // seconds after the reveal
 const GAP = 1.5;
@@ -77,7 +94,7 @@ export const CalloutTracker = ({ progress }) => {
     if (paint.room <= 0) return;
     const s = getStage();
     const moving = Math.abs(progress.current - 1) > 0.02;
-    const busy = !CLOCK.done || moving || s.phone || s.monitor || s.laptop || s.holo || s.letter;
+    const busy = !CLOCK.done || moving || s.phone || s.monitor || s.laptop || s.holo || s.letter || season.showing?.();
     if (CLOCK.done && !moving) clock.current += dt;
     head.current ??= scene.getObjectByProperty('isSkinnedMesh', true)
       ?.skeleton.bones.find(b => /Head(_\d+)?$/.test(b.name));
@@ -105,6 +122,7 @@ export const CalloutTracker = ({ progress }) => {
       // his label and the screen's sit at the same height: never on one side
       if (!narrow && c.id === 'me' && slots.screen.el?.dataset.on === 'true')
         off = -100 * slots.screen.side;
+      if (c.side) off = 100 * c.side;
       if (!slot.side || Math.abs(off) > 40) {
         const side = off < (slot.side ? 0 : -40) ? -1 : 1;
         if (side !== slot.side && (!slot.side || !on || Math.abs(off) > 90)) {

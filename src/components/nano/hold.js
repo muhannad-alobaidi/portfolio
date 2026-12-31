@@ -38,6 +38,11 @@ const FURNITURE = [
   [-4.85, 3.85, 0.7, 4.65],
   [-1.85, 3.85, -2.05, 0.8],
 ];
+/* something else on the floor, for as long as it is there: returns how to take it away */
+export function block(box) {
+  FURNITURE.push(box);
+  return () => FURNITURE.splice(FURNITURE.indexOf(box), 1);
+}
 const MIDDLE = { x: -0.2, z: 1.3, r: 6.2 };
 /* what it has to be lifted over */
 const TALL = [

@@ -4,7 +4,7 @@
   The workstation: him, his desk, his phone, and the light they stand in. One
   part of the World's scene; it only works while some of it can be seen.
 */
-import { memo, useEffect, useRef } from 'react';
+import { lazy, memo, useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import Muha from '../Muha2';
@@ -18,6 +18,7 @@ import RoomLight from './RoomLight';
 import Floor from './Floor';
 import Materialize from './Materialize';
 import { framing, paint } from '../world/page';
+import { festive } from '../../utils/season';
 import { forgetFiles, sceneReady } from '../../utils/preloadScenes';
 
 // OrbitControls sets touch-action:none on the canvas when it connects;
@@ -30,6 +31,9 @@ const TouchScrollFix = () => {
   }, [gl, controls]);
   return null;
 };
+
+// without it the room is as it always is
+const Christmas = festive && lazy(() => import('../xmas/Christmas').catch(() => ({ default: () => null })));
 
 const WARM_FRAMES = 3;
 
@@ -113,6 +117,7 @@ const Room = ({ progress, monitor }) => {
         <Mouse />
         <CalloutTracker progress={progress} />
       </group>
+      {Christmas && <Christmas progress={progress} />}
     </>
   );
 };

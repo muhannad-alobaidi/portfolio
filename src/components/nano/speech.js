@@ -59,6 +59,9 @@ const LINES = {
   poke: ['ask', 'Hey!', 'That tickles.'],
 };
 
+/* more of them, or others instead */
+export const teach = lines => Object.assign(LINES, lines);
+
 let now = null; // { id, text }
 let id = 0;
 let timer = 0;
