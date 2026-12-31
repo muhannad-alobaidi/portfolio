@@ -52,3 +52,23 @@ export function dice(seed) {
 
 /* 0..1 with a little too much on the way, for things that pop up */
 export const spring = t => (t >= 1 ? 1 : t <= 0 ? 0 : 1 - Math.exp(-6 * t) * Math.cos(9 * t));
+
+/* Something that can lose its weight: it turns about its own middle. Between those
+   times the wrapping does nothing, and whatever moves it may go on as before. */
+export function weightless(o, at, seed) {
+  const pivot = new THREE.Group();
+  const inner = new THREE.Group();
+  const middle = at.clone();
+  middle.y += 0.25;
+  pivot.position.copy(middle);
+  inner.position.copy(middle).negate();
+  inner.add(o);
+  pivot.add(inner);
+  return {
+    pivot,
+    step(k, t) {
+      pivot.position.copy(middle).y += k * (0.75 + 0.55 * Math.sin(seed * 5) ** 2 + 0.1 * Math.sin(t * 0.9 + seed));
+      pivot.rotation.set(k * Math.sin(t * 0.45 + seed) * 0.9, k * Math.sin(t * 0.3 + seed * 2) * 1.2, k * Math.sin(t * 0.38 + seed * 3) * 0.8);
+    },
+  };
+}

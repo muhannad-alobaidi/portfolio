@@ -498,6 +498,10 @@ export const sounds = {
     glide(1800, 500, 1.3, 0.12);
     rustle(1.4, 0.05);
   },
+  bark: () => {
+    knock(620, 330, 0.11, 0.14);
+    setTimeout(() => knock(700, 360, 0.12, 0.12), 170);
+  },
   splat: () => {
     knock(260, 70, 0.16, 0.24);
     rustle(0.35, 0.22);

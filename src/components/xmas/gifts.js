@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { LIGHT, LIT, everywhere } from '../world/page';
-import { Q, ball, box, fuse, rod, spring } from './shapes';
+import { Q, ball, box, fuse, rod, spring, weightless } from './shapes';
 
 export const GIFT = new THREE.Vector3(-3.05, 0.06, -1.32);
 const SIZE = 0.74;
@@ -221,9 +221,10 @@ export function createGifts(calm) {
     const o = new THREE.Mesh(g, paper);
     o.position.set(x, 0.06, z);
     o.rotation.y = turn;
-    group.add(o);
     return o;
   });
+  const light = others.map((o, i) => weightless(o, o.position, i));
+  group.add(...light.map(l => l.pivot));
 
   const parcel = createParcel(paper, { w: SIZE, tall: TALL, red: '#a31026', gold: '#e6b144', name: 'Muhannad' });
   const { group: big } = parcel;
@@ -245,7 +246,8 @@ export function createGifts(calm) {
   big.add(shine);
   const bits = confetti();
   bits.position.copy(GIFT).y += TALL;
-  group.add(big, bits);
+  light.push(weightless(big, GIFT, 3));
+  group.add(light.at(-1).pivot, bits);
 
   const metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.35 });
   const toys = TOYS.map(({ make }) => {
@@ -279,6 +281,7 @@ export function createGifts(calm) {
   };
   return {
     group,
+    light,
     get toy() {
       return toys[next];
     },

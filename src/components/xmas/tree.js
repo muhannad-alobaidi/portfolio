@@ -213,16 +213,19 @@ export function createTree(calm) {
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3();
   const e = new THREE.Euler();
+  let free = 0; // without gravity they drift off, each its own way
+  const loosened = new THREE.Vector3();
   const hang = (h, t) => {
     const k = h.age < 0 ? 0 : calm ? 1 : spring((h.age - h.wait) / 0.9);
-    e.set(0, h.a + (calm ? 0 : Math.sin(t * 0.8 + h.a) * 0.1), calm ? 0 : Math.sin(t * 1.1 + h.a * 3) * 0.05 + Math.sin(t * 9) * 0.4 * (h.swing ?? 0));
-    h.mesh.setMatrixAt(h.index, m.compose(h.at, q.setFromEuler(e), s.setScalar(Math.max(k * BIG, 1e-4))));
+    e.set(0, h.a + (calm ? 0 : Math.sin(t * 0.8 + h.a) * 0.1), calm ? 0 : Math.sin(t * 1.1 + h.a * 3) * 0.05 + Math.sin(t * 9) * 0.4 * (h.swing ?? 0) + free * Math.sin(t * 0.6 + h.a * 2));
+    h.mesh.setMatrixAt(h.index, m.compose(loosened.copy(h.at).addScaledVector(out.set(Math.sin(h.a), 0.9 + Math.sin(h.a * 7) * 0.5, Math.cos(h.a)), free * (0.4 + 0.12 * Math.sin(t * 0.8 + h.a))), q.setFromEuler(e), s.setScalar(Math.max(k * BIG, 1e-4))));
     h.mesh.instanceMatrix.needsUpdate = true;
   };
 
   let age = 0;
   let pulse = 0;
   const world = new THREE.Vector3();
+  const out = new THREE.Vector3();
   return {
     group,
     geometries,
@@ -252,7 +255,8 @@ export function createTree(calm) {
     /* all of its lights at once, for a moment */
     pulse: (k = 1) => (pulse = Math.max(pulse, k)),
     /* `up`: it may grow */
-    step(dt, t, up, scale, fade) {
+    step(dt, t, up, scale, fade, loose = 0) {
+      free = calm ? 0 : loose;
       if (up) age += dt;
       const grown = calm ? +up : spring(age / 2.4);
       group.visible = grown > 0;

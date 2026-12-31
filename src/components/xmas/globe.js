@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { PLANE, HALF, paint } from '../world/page';
 import { confetti, createParcel } from './gifts';
-import { Q, fuse, rod, spring } from './shapes';
+import { Q, fuse, rod, spring, weightless } from './shapes';
 
 const { damp, smoothstep } = THREE.MathUtils;
 
@@ -117,7 +117,8 @@ export function createOwn(calm) {
   const globe = createGlobe();
   const bits = confetti();
   bits.position.copy(OWN).y += TALL;
-  group.add(parcel.group, bits, globe.o);
+  const light = [weightless(parcel.group, OWN, 6), weightless(globe.o, OWN, 7)];
+  group.add(...light.map(l => l.pivot), bits);
 
   let picture = null;
   let giant = null;
@@ -142,6 +143,7 @@ export function createOwn(calm) {
   };
   return {
     group,
+    light,
     globe: globe.o,
     face, // of the giant, in the room
     get opened() {

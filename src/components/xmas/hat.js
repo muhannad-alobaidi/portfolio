@@ -10,8 +10,9 @@ const SPINE = new THREE.CatmullRomCurve3(
   [[0, 0, 0], [0.01, 0.3, -0.02], [0.07, 0.62, -0.07], [0.27, 0.84, -0.15], [0.52, 0.8, -0.2], [0.66, 0.58, -0.22]].map(p => new THREE.Vector3(...p))
 );
 
-/* the felt: rings along that line, each narrower, with a few soft folds */
-export function felt() {
+/* the felt: rings along that line, each narrower, with a few soft folds; `full` is
+   how much it swells above the fur, for the hair under it */
+export function felt(full = 0) {
   const [rings, sides] = [26, 26];
   const { binormals, normals } = SPINE.computeFrenetFrames(rings, false);
   const at = [];
@@ -20,7 +21,8 @@ export function felt() {
   for (let i = 0; i <= rings; i++) {
     const t = i / rings;
     SPINE.getPointAt(t, p);
-    const r = 0.5 * (1 - t ** 1.35) ** 0.85 + 0.035;
+    const swell = 1 + full * Math.sin(Math.PI * Math.min(1, t / 0.6));
+    const r = (0.5 * (1 - t ** 1.35) ** 0.85 + 0.035) * swell;
     const flat = 1 - Math.min(1, t * 6); // the first ring lies level
     for (let j = 0; j <= sides; j++) {
       const a = (j / sides) * Math.PI * 2;

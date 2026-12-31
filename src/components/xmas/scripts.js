@@ -10,6 +10,7 @@ import { land, play } from '../nano/mascot';
 import { nano } from '../nano/nano';
 import { say, speak } from '../nano/speech';
 import { GIFT } from './gifts';
+import { PUP, REMOTE } from './extras';
 import { OWN } from './globe';
 import { BIG, TREE, reach } from './tree';
 
@@ -20,11 +21,18 @@ export const SIDES = {
   tree: [-1, -0.1],
   gift: [-1, 0.05],
   own: [-1, 0.05],
+  pup: [-0.9, 0.44],
+  remote: [-0.9, 0.44],
   snowball: null,
   snow: null,
   sing: null,
   fireworks: null,
 };
+
+/* On a phone the picture is too narrow for those two boxes behind the tree, unless
+   seen from out there. */
+const CORNER = [-0.74, -0.67];
+const narrow = () => window.innerWidth < 640;
 
 /* [the sound of it, ...lines], as in nano/speech.js */
 export const LINES = {
@@ -47,6 +55,20 @@ export const LINES = {
   who: ['hmm', 'So... who is holding HIM?'],
   gently: ['oops', 'I will put it down. Very gently.'],
   best: ['happy', 'Best present ever!'],
+  bark: ['ask', 'Did that box just BARK?', 'Boxes do not bark. Do they?'],
+  pup: ['happy', 'A PUPPY! I have a PUPPY!'],
+  byte: ['yes', 'I will call you Byte. Because you do not.'],
+  fetch: ['whee', 'Fetch, Byte!', 'Go get it!'],
+  good: ['happy', 'Good bot! Who is a good bot?', 'You brought it back! Genius!'],
+  remote: ['ask', 'A remote! With only ONE button.'],
+  warn: ['hmm', 'It says DO NOT PRESS.'],
+  press: ['sneaky', 'So I will press it.', 'Just once.'],
+  nothing: ['hmm', 'Huh. Nothing happened.'],
+  float: ['oops', 'Um. Why is everything going up?'],
+  fly: ['whee', 'I can FLY! ...I could always fly.'],
+  hats: ['oops', 'And now HIM?! Act normal.'],
+  undo: ['effort', 'Off! Off! How do I turn it off?'],
+  never: ['sneaky', 'We never speak of this.'],
   roll: ['sneaky', 'Hold still...', 'Do not move.'],
   throw: ['whee', 'Snowball!', 'Catch!'],
   hit: ['happy', 'Ha! Right in the screen!', 'Got you!'],
@@ -72,6 +94,7 @@ const note = n => 523.25 * 2 ** (n / 12);
 const YEAR = '2027';
 const HANDS = new THREE.Vector3(0, 0.22, 0.42);
 const LOW = new THREE.Vector3(0, -0.06, 0.47); // its face is over it
+const REACH = new THREE.Vector3(0, 0.06, 0.4);
 const ease = t => t * t * (3 - 2 * t);
 const shortest = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -79,7 +102,7 @@ const shortest = a => Math.atan2(Math.sin(a), Math.cos(a));
   `hands.o` is what it holds, and `hands.k` how far that is from hands.from into
   its hands. drop() empties them, whatever it was in the middle of.
 */
-export function createSeason({ tree, gifts, own, weather, ornament }) {
+export function createSeason({ tree, gifts, own, extras, weather, ornament }) {
   const hands = { o: null, k: 0, from: new THREE.Vector3(), was: null, at: HANDS, shake: 0 };
   let show = false; // its big moment: nothing in front of that
   const at = new THREE.Vector3();
@@ -197,7 +220,7 @@ export function createSeason({ tree, gifts, own, weather, ornament }) {
           // beside it, so that you see what it hangs there
           const eye = Math.atan2(camera.position.x - TREE.x, camera.position.z - TREE.z);
           const a = reachable(shortest(hook.a + (shortest(hook.a - eye) > 0 ? 0.55 : -0.55)));
-          const low = Math.abs(shortest(a + 0.59)) < 0.6 ? 0.95 : 0.2; // over the presents
+          const low = Math.abs(shortest(a + 0.59)) < 0.6 || a < -1.7 ? 0.95 : 0.2; // over the presents
           const y = Math.max(low, goal.y - 0.62);
           const r = Math.max(reach(y + 0.1), reach(y + 0.6)) + 0.5;
           const there = at.set(TREE.x + Math.sin(a) * r, y, TREE.z + Math.cos(a) * r).clone();
@@ -462,6 +485,247 @@ export function createSeason({ tree, gifts, own, weather, ornament }) {
         yield* act('dance', 3.6);
       },
 
+      /* a dog, and what one does with that */
+      *pup() {
+        yield* stand();
+        const { kennel, pup, toy } = extras;
+        if (narrow()) kit.see(...CORNER);
+        const here = new THREE.Vector3(-4.42, FLOOR, -2.92);
+        yield* fly(here);
+        kit.astray();
+        me.gaze = PUP.clone().setY(0.4);
+        if (!kennel.opened) {
+          yield* turnTo(towardsYaw(PUP));
+          while (!kennel.ready) yield;
+          const rumble = function* (seconds) {
+            sounds.bark();
+            for (let t = 0; t < seconds; t += yield) kennel.shake = Math.sin((t / seconds) * Math.PI);
+            kennel.shake = 0;
+          };
+          yield* rumble(0.8);
+          me.wide = 1;
+          yield* wait(0.5);
+          say('bark');
+          yield* act('puzzle', 2.4);
+          yield* rumble(1.1);
+          kennel.open();
+          pup.appear(PUP);
+          pup.leap(new THREE.Vector3(-4.95, FLOOR, -2.35), 1.2, 0.95);
+          bot.now.sink = 1.8;
+          yield* wait(1.1);
+          me.gaze = pup.root.position;
+          pup.bark();
+          say('pup');
+          yield* act('hop', 1.1);
+          // round and round the robot
+          for (let i = 1; i <= 9; i++) {
+            const a = Math.atan2(-0.53, 0.57) + i * 0.8;
+            pup.run(at.set(here.x + Math.sin(a) * 0.7, FLOOR, here.z + Math.cos(a) * 0.62).clone(), 2.8);
+            if (i === 5) pup.bark();
+            while (pup.busy) {
+              const dt = yield;
+              me.yaw += clamp(shortest(towardsYaw(pup.root.position) - me.yaw), -5 * dt, 5 * dt);
+              me.going = 0.35;
+            }
+          }
+          me.wide = 0;
+          say('byte');
+          yield* act('nod', 1.4);
+          yield* wait(1);
+        } else {
+          me.gaze = pup.root.position;
+          pup.run(new THREE.Vector3(-4.95, FLOOR, -2.35));
+          yield* turnTo(towardsYaw(pup.root.position));
+          pup.bark();
+          yield* act('wave', 1.8);
+        }
+
+        for (let i = 0; i < 2 && !kit.called(); i++) {
+          const far = new THREE.Vector3([-5, -4.5][i], FLOOR + 0.075, [-0.1, 0.35][i]);
+          toy.visible = true;
+          toy.scale.setScalar(1);
+          hold(toy);
+          yield* turnTo(towardsYaw(far));
+          me.form = 'windup';
+          yield* wait(0.7);
+          if (!i) say('fetch');
+          me.form = 'pitch';
+          yield* wait(0.13);
+          hands.o = null;
+          sounds.whoosh();
+          const from = toy.position.clone();
+          pup.run(far, 2.7);
+          me.gaze = pup.root.position;
+          for (let t = 0; t < 1.5; ) {
+            t += yield;
+            const k = Math.min(1, t / 1.25);
+            // two bounces, and it rolls to a stop
+            const hop = k < 0.5 ? 1 - (k / 0.5) ** 2 : 0.28 * Math.abs(Math.sin(((k - 0.5) / 0.5) * Math.PI * 2)) * (1 - k);
+            toy.position.lerpVectors(from, far, 1 - (1 - k) ** 1.6);
+            toy.position.y = far.y + (from.y - far.y + 0.25 * Math.sin(Math.min(1, k * 2) * Math.PI)) * hop;
+          }
+          me.form = 'stand';
+          while (pup.busy) yield;
+          sounds.tap();
+          const back = here.clone().lerp(far, 0.2);
+          pup.run(back, 2.2);
+          while (pup.busy) {
+            yield;
+            pup.mouth(toy.position);
+          }
+          const down = back.clone().setY(FLOOR + 0.075);
+          const drop = toy.position.clone();
+          for (let t = 0; t < 1; ) {
+            t = Math.min(1, t + (yield) / 0.25);
+            toy.position.lerpVectors(drop, down, t * t);
+          }
+          pup.bark();
+          if (i) break;
+          say('good');
+          yield* act('hop', 1.1);
+          hold(toy, toy.position);
+          me.form = 'stoop';
+          yield* take(0.7);
+          me.form = 'haul';
+          yield* wait(0.3);
+        }
+        say('good');
+        play(bot, 'dance');
+        for (let i = 0; i < 3; i++) {
+          pup.leap(pup.root.position.clone(), 0.35, 0.5);
+          yield* wait(0.85);
+        }
+        toy.visible = false;
+        pup.free();
+        me.gaze = null;
+        yield* turnTo(you());
+        yield* act('wave', 2.4);
+      },
+
+      /* one button, and it says not to */
+      *remote() {
+        yield* stand();
+        const { secret, remote, pup } = extras;
+        if (narrow()) kit.see(...CORNER);
+        const spot = new THREE.Vector3(REMOTE.x - 0.72, FLOOR, REMOTE.z - 0.12);
+        yield* fly(spot);
+        kit.astray();
+        me.gaze = REMOTE.clone().setY(0.4);
+        yield* turnTo(towardsYaw(REMOTE));
+        while (!secret.ready) yield;
+        const thing = remote.o;
+        const first = !secret.opened;
+        if (first) {
+          yield* act('nod', 1.2);
+          secret.open();
+          [0, 4, 8, 12].forEach((n, i) => setTimeout(() => sounds.bell(note(n), 0.035), 120 + i * 120));
+          me.gaze = thing.position;
+          yield* wait(1.8);
+        } else {
+          me.form = 'stoop';
+          yield* wait(0.5);
+        }
+        hold(thing, thing.position);
+        hands.at = REACH;
+        extras.take();
+        yield* take(0.8);
+        me.form = 'carry';
+        me.gaze = null;
+        yield* turnTo(you());
+        if (first) {
+          say('remote');
+          yield* wait(2.4);
+          me.gaze = thing.position;
+          say('warn');
+          yield* wait(2.2);
+          me.gaze = null; // at you
+          yield* wait(0.9);
+        }
+        const push = function* () {
+          me.gaze = thing.position;
+          bot.now.sink = 0.9;
+          remote.press();
+          sounds.click();
+          yield* wait(0.35);
+        };
+        say('press');
+        yield* wait(1.3);
+        yield* push();
+        yield* wait(0.9);
+        me.gaze = null;
+        say('nothing');
+        extras.gravity(false);
+        kit.see(...SIDES.remote); // where he can be seen, too
+        sounds.lift();
+        yield* wait(2.4);
+
+        // up it goes, with everything else
+        kit.aloft(true);
+        me.edge = true;
+        me.form = 'held';
+        me.wide = 1;
+        let high = 0;
+        const drift = function* (seconds) {
+          for (let t = 0; t < seconds && !kit.called(); ) {
+            const dt = yield;
+            t += dt;
+            high += dt;
+            me.pos.y = damp(me.pos.y, spot.y + 1.35 + 0.16 * Math.sin(high * 1.1), 0.8, dt);
+            me.pos.x = spot.x + Math.sin(high * 0.5) * 0.3;
+            me.yaw += dt * 0.35 * Math.sin(high * 0.4);
+            me.kick = damp(me.kick, 0.75, 3, dt);
+          }
+        };
+        say('float');
+        yield* drift(2.8);
+        if (pup.root.visible) pup.bark();
+        say('fly');
+        yield* drift(2.8);
+        const him = new THREE.Vector3(0.3, 5.6, 0.1);
+        me.gaze = him;
+        nano.notice = { at: him.clone().setY(6.2), until: performance.now() + 4200 };
+        say('hats');
+        yield* drift(2.8);
+        say('undo');
+        for (let i = 0; i < 4; i++) {
+          yield* push();
+          yield* drift(0.25);
+        }
+        // and down
+        extras.gravity(true);
+        me.form = 'fall';
+        for (let v = 0; me.pos.y > spot.y; ) {
+          const dt = yield;
+          v += 8 * dt;
+          me.pos.y = Math.max(spot.y, me.pos.y - v * dt);
+        }
+        me.pos.x = spot.x;
+        me.kick = me.wide = 0;
+        me.edge = false;
+        kit.aloft(false);
+        me.form = 'carry';
+        land(bot);
+        sounds.plop(0.8);
+        yield* wait(1);
+        nano.thanked = performance.now();
+        yield* turnTo(you());
+        me.gaze = null;
+        say('never');
+        yield* wait(2.4);
+        me.gaze = REMOTE;
+        yield* turnTo(towardsYaw(REMOTE));
+        me.form = 'stoop';
+        yield* wait(0.5);
+        yield* put(REMOTE, -1.1, 0.7);
+        extras.putDown();
+        sounds.clink();
+        me.form = 'stand';
+        yield* act('dust', 1.5);
+        me.gaze = null;
+        yield* turnTo(you());
+        yield* act('shrug', 1.7);
+      },
+
       *snowball() {
         yield* front();
         const { ball } = weather;
@@ -580,9 +844,10 @@ export function createSeason({ tree, gifts, own, weather, ornament }) {
       gifts.shake(0);
       gifts.deliver();
       own.putDown();
+      extras.putDown();
       hands.shake = 0;
       show = false;
-      if (o) o.visible = gifts.owns(o) || o === own.globe;
+      if (o) o.visible = gifts.owns(o) || o === own.globe || extras.owns(o);
       ornament(-1); // none of those in the air either
     },
     after(bot) {

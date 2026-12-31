@@ -105,6 +105,7 @@ const Laptop = () => {
       new THREE.PlaneGeometry(W, H),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, toneMapped: false })
     );
+    o.name = 'laptop_pane';
     o.position.copy(AT);
     o.rotation.y = YAW;
     o.visible = false;

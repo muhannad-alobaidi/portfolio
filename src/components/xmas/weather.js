@@ -260,11 +260,11 @@ export function createWeather(calm, onBurst) {
       splat.material.uniforms.uAge.value = 0;
       splat.material.uniforms.uSeed.value = Math.random() * 50;
     },
-    step(dt, scale, fade, aspect, up) {
+    step(dt, scale, fade, aspect, up, loose = 0) {
       left = Math.max(0, left - dt);
       const u = snow.material.uniforms;
       u.uAmount.value = damp(u.uAmount.value, !up ? 0 : left > 0 ? 1.06 : FAINT, 0.7, dt);
-      if (!calm) u.uFall.value += dt * (0.55 + 0.35 * u.uAmount.value);
+      if (!calm) u.uFall.value += dt * (0.55 + 0.35 * u.uAmount.value) * (1 - 1.8 * loose);
       whirl = damp(whirl, 0, 0.45, dt);
       if (!calm) u.uTurn.value += whirl * dt;
       u.uScale.value = scale;
